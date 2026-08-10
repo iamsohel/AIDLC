@@ -1,0 +1,66 @@
+# Services — Authentication REST API
+
+Per Q2=A, this design uses a **single orchestration service** (`AuthService`) rather than multiple specialized services. Password hashing and JWT operations are implemented as **utility modules** (`PasswordUtils`, `JWTUtils`), not standalone services with their own orchestration responsibilities.
+
+---
+
+## AuthService
+
+**Definition**: The sole business-logic orchestration component for the `auth` feature. Every API route delegates directly to one `AuthService` method.
+
+**Responsibilities**:
+- Own all business rules from `requirements.md` (FR-1 through FR-9)
+- Coordinate repositories (`UserRepository`, `PasswordResetTokenRepository`, `RefreshTokenRepository`) and utility modules (`PasswordUtils`, `JWTUtils`)
+- Enforce cross-cutting security behaviors: generic error responses (no user enumeration on signin/forgot-password), single-use reset tokens, refresh token revocation cascades
+
+### Orchestration Patterns (per endpoint)
+
+**Signup** (`AuthRouter.signup` → `AuthService.signup`):
+1. Check `UserRepository.get_by_email` for existing account → raise `EmailAlreadyRegisteredError` if found
+2. Validate password length (policy, FR-9) — enforced at schema level (Pydantic) and re-checked in service
+3. `PasswordUtils.hash_password` (threadpool-offloaded)
+4. `UserRepository.create`
+5. Return public profile (never the hash)
+
+**Signin** (`AuthRouter.signin` → `AuthService.signin`, rate-limited via `RateLimiter`):
+1. `UserRepository.get_by_email`
+2. If not found OR `PasswordUtils.verify_password` fails → raise generic `InvalidCredentialsError` (same error either way)
+3. `JWTUtils.create_access_token` + `create_refresh_token`
+4. `RefreshTokenRepository.create` (track for future revocation)
+5. Return token pair
+
+**Refresh** (`AuthRouter.refresh` → `AuthService.refresh_tokens`):
+1. `JWTUtils.decode_refresh_token` → raise on expired/malformed
+2. `RefreshTokenRepository.get_by_identifier` → raise if not found or already revoked
+3. Rotate: `RefreshTokenRepository.revoke` (old) + `JWTUtils.create_refresh_token` (new) + `RefreshTokenRepository.create` (new)
+4. `JWTUtils.create_access_token` (new)
+5. Return new token pair
+
+**Forgot Password** (`AuthRouter.forgot_password` → `AuthService.request_password_reset`, rate-limited):
+1. `UserRepository.get_by_email`
+2. If found: generate token, `PasswordResetTokenRepository.create` (24h expiry per FR-4), log token to console (dev-mode, SECURITY-03 flagged exception)
+3. If not found: do nothing
+4. Always return the same generic acknowledgement regardless of branch taken (no enumeration)
+
+**Reset Password** (`AuthRouter.reset_password` → `AuthService.reset_password`):
+1. `PasswordResetTokenRepository.get_by_token_hash` → raise generic error if not found/expired/used
+2. Validate new password policy
+3. `PasswordUtils.hash_password` → `UserRepository.update_password_hash`
+4. `PasswordResetTokenRepository.mark_used`
+5. `RefreshTokenRepository.revoke_all_for_user` (force re-login everywhere, FR-5)
+
+**Get Current User** (`AuthRouter.get_current_user` → resolved via `CurrentUserDependency`, `AuthService.get_current_user_profile` for symmetry):
+1. `CurrentUserDependency` already resolved and validated the user
+2. Return public profile
+
+**Logout** (`AuthRouter.logout` → `AuthService.logout`):
+1. `CurrentUserDependency` validates access token
+2. `RefreshTokenRepository.revoke` on the presented refresh token
+
+---
+
+## Non-Service Utility Modules (for clarity, per Q2=A these are NOT services)
+- **PasswordUtils**: stateless hashing/verification functions
+- **JWTUtils**: stateless token issuance/validation functions
+
+These are invoked directly by `AuthService` — they do not participate in orchestration and have no business-rule awareness.

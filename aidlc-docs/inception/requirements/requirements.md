@@ -1,0 +1,119 @@
+# Requirements — Authentication REST API (FastAPI)
+
+## Intent Analysis Summary
+
+- **User Request**: "Build a REST API in Python FastAPI for authentication: signin, signup, forgot password, and reset password."
+- **Request Type**: New Project (greenfield)
+- **Scope Estimate**: Single component — a self-contained authentication service (API + data model + supporting infra config)
+- **Complexity Estimate**: Moderate — standard CRUD plus security-sensitive flows (hashing, token issuance/validation, password reset), no external integrations, no UI
+- **Requirements Depth**: Standard
+
+## Functional Requirements
+
+### FR-1: User Signup
+- Endpoint: `POST /auth/signup`
+- Required input: `email`, `first_name`, `last_name`, `password`
+- System validates email format and password meets policy (FR-9), checks email is not already registered
+- Password is hashed using bcrypt (never stored or logged in plaintext)
+- Account is active immediately — **no email verification step required** (per user decision)
+- Response: created user's public profile (id, email, first_name, last_name) — never the password hash
+
+### FR-2: User Signin
+- Endpoint: `POST /auth/signin`
+- Required input: `email`, `password`
+- System verifies credentials against stored bcrypt hash
+- On success: issues a JWT **access token** and a JWT **refresh token**
+- On failure: generic "invalid credentials" error (no indication of whether the email exists, to avoid user enumeration)
+
+### FR-3: Token Refresh
+- Endpoint: `POST /auth/refresh`
+- Required input: valid, unexpired `refresh_token`
+- Issues a new access token (and, per standard practice, a rotated refresh token) without requiring the user to re-enter credentials
+- Rejects expired, malformed, or revoked refresh tokens
+
+### FR-4: Forgot Password
+- Endpoint: `POST /auth/forgot-password`
+- Required input: `email`
+- If the email exists, system generates a single-use password reset token and (per user decision — dev/demo mode) **logs the reset token/link to the application console/log instead of sending a real email**
+- Response is identical regardless of whether the email exists (avoid user enumeration)
+- Reset token expires after **24 hours**
+
+### FR-5: Reset Password
+- Endpoint: `POST /auth/reset-password`
+- Required input: reset `token`, `new_password`
+- System validates the token (exists, not expired, not already used), validates `new_password` against password policy (FR-9)
+- On success: updates the stored password hash, invalidates the reset token (single-use), and invalidates all existing refresh tokens for that user (forces re-login on all sessions)
+- On failure (expired/invalid/used token): generic error, no detail leakage
+
+### FR-6: Get Current User
+- Endpoint: `GET /auth/me`
+- Requires a valid access token (Authorization: Bearer header)
+- Returns the authenticated user's public profile
+
+### FR-7: Logout
+- Endpoint: `POST /auth/logout`
+- Requires a valid access token
+- Invalidates/revokes the presented refresh token so it can no longer be used to mint new access tokens
+
+### FR-8: Data Model
+- `User`: id, email (unique), first_name, last_name, password_hash, created_at, updated_at
+- `PasswordResetToken`: id, user_id, token (hashed at rest), expires_at, used_at (nullable), created_at
+- `RefreshToken` (or equivalent revocation-tracking mechanism): id, user_id, token identifier, expires_at, revoked_at (nullable), created_at
+
+### FR-9: Password Policy
+- Minimum 8 characters (basic length check only — no complexity/character-class rules), per user decision
+- **Note**: This is the same minimum enforced by SECURITY-12 (see NFR-Security below), so no conflict with the Security Baseline extension
+
+## Non-Functional Requirements
+
+### NFR-1: Database
+- PostgreSQL is the system of record for users, reset tokens, and refresh token records
+- Connection uses TLS-encrypted connections; credentials supplied via environment variables (never hardcoded)
+
+### NFR-2: Authentication & Token Strategy
+- JWT access tokens (short-lived, e.g., 15 minutes) signed with a server-side secret/key
+- JWT refresh tokens (longer-lived, e.g., 7 days), stored/tracked server-side to support revocation on logout and on password reset
+- Token signature, expiration, audience, and issuer are validated server-side on every protected request
+
+### NFR-3: Rate Limiting / Abuse Protection
+- Sign-in and forgot-password endpoints enforce rate limiting (per-IP and/or per-account throttling) to mitigate brute-force and enumeration attacks
+- **Amended 2026-08-09** (user request, Functional Design change): Signup also enforces per-IP rate limiting to mitigate mass/fake account creation. Since no account exists yet at signup time, only per-IP throttling applies (no per-account key available) — see BR-16 in `construction/auth-api/functional-design/business-rules.md`
+
+### NFR-4: Runtime & Deployment
+- Runs locally via `uvicorn`; no containerization required for this scope
+- Configuration (DB connection string, JWT signing secret, token lifetimes) supplied via environment variables / `.env` file (excluded from version control)
+
+### NFR-5: Testing
+- Unit tests for core logic: password hashing/verification, JWT issuance/validation, password policy validation, token expiry logic
+- Integration tests exercising full request/response cycles for signup, signin, refresh, forgot-password, reset-password, and logout against a test database
+- Property-based tests (see NFR-PBT below) for applicable pure functions
+
+### NFR-Security: Security Baseline (Enabled — Full Enforcement)
+The Security Baseline extension is enabled for this project. All SECURITY-01 through SECURITY-15 rules apply as blocking constraints across Construction phase stages. Highlights most relevant to this unit:
+- **SECURITY-01**: DB connections must use TLS; encryption at rest for the PostgreSQL instance
+- **SECURITY-03**: Structured logging with request/correlation IDs; passwords, tokens, and reset codes MUST NOT appear in logs (note: the console-logged reset token in FR-4 is an explicit, user-approved dev-mode exception to this default — MUST be clearly flagged as dev-only and gated so it cannot ship enabled in a production configuration)
+- **SECURITY-05**: Input validation (type, length, format) on every endpoint via Pydantic schemas; parameterized queries only (ORM, never raw string concatenation)
+- **SECURITY-08**: Deny-by-default access control — `/auth/me`, `/auth/logout`, `/auth/refresh` require a valid token; object-level checks scope every action to the authenticated user only
+- **SECURITY-09**: Generic error responses in production (no stack traces/internal details); no default credentials
+- **SECURITY-10**: Pinned dependency versions (`requirements.txt`/lock file); no unused dependencies
+- **SECURITY-11**: Auth logic isolated in a dedicated service/module; rate limiting per NFR-3; misuse cases (enumeration, brute force, token replay) considered in design
+- **SECURITY-12**: Password policy minimum 8 chars (FR-9); bcrypt (adaptive hashing) for storage; brute-force protection via rate limiting (NFR-3); no hardcoded secrets — JWT signing key via environment/secrets manager. **MFA is marked N/A** — no admin role concept exists in this scope
+- **SECURITY-13/14**: Basic audit-relevant logging of auth events (login success/failure, password reset requests) without leaking sensitive values
+- **SECURITY-15**: All external calls (DB) wrapped with explicit error handling; fail closed on error; global exception handler returns generic error responses
+
+Rules not applicable at this scope (no load balancer, no CDN, no cloud IaC, no multi-service network topology) will be marked **N/A** with rationale during Construction-phase compliance summaries (e.g., SECURITY-02, SECURITY-04, SECURITY-06, SECURITY-07).
+
+### NFR-PBT: Property-Based Testing (Enabled — Partial Enforcement)
+The Property-Based Testing extension is enabled in **Partial** mode: only rules **PBT-02, PBT-03, PBT-07, PBT-08, PBT-09** are enforced as blocking; all other PBT rules are advisory/non-blocking.
+- **PBT-02 (Round-trip)**: e.g., JWT encode → decode round-trip returns original claims
+- **PBT-03 (Invariant)**: e.g., password hashing never returns the plaintext; hash verification is consistent for any generated valid password
+- **PBT-07 (Generator quality)**: domain-specific generators for emails, passwords, and token payloads (not raw primitives)
+- **PBT-08 (Shrinking/reproducibility)**: framework's shrinking enabled; seed logged on failure
+- **PBT-09 (Framework selection)**: **Hypothesis** will be used as the PBT framework for Python, added as a project dependency
+
+### NFR-Resiliency: Resiliency Baseline — **Disabled**
+The Resiliency Baseline extension was evaluated but explicitly declined by the user due to scope mismatch (this is a local-development-only project with no deployment pipeline). No RESILIENCY-* rules are enforced. This decision is recorded in `aidlc-docs/aidlc-state.md`.
+
+## Summary
+
+This is a self-contained FastAPI authentication service (signup, signin, token refresh, logout, forgot-password, reset-password) backed by PostgreSQL, using bcrypt password hashing and JWT access/refresh tokens. It runs locally via uvicorn with no containerization. The Security Baseline extension is fully enforced given this is a credentials-handling system; Property-Based Testing is partially enforced for round-trip/invariant-heavy logic (hashing, JWT); the Resiliency Baseline was declined as out of scope for a local-dev project.

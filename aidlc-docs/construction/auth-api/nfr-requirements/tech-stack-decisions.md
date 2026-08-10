@@ -1,0 +1,38 @@
+# Tech Stack Decisions — auth-api
+
+| Concern | Decision | Rationale |
+|---|---|---|
+| **Language/runtime** | Python 3.12 | Q1=B — current stable, good async performance characteristics |
+| **Dependency management** | `uv` (`pyproject.toml` + `uv.lock`) | Q2=C — fast, reproducible lock file satisfies SECURITY-10's pinned-dependency requirement |
+| **Web framework** | FastAPI | Committed in original requirements.md intent |
+| **ASGI server** | `uvicorn` | NFR-4 |
+| **JWT** | `python-jose[cryptography]` | Q3=B — broader JOSE support; used for HS256 issuance/validation of access + refresh tokens (BR-6) |
+| **ORM / DB layer** | SQLModel (built on SQLAlchemy 2.0, Pydantic-integrated) | Q4=B — single model definition serves both DB schema and (where appropriate) API validation, reducing duplication between `models.py` and `schemas.py` |
+| **DB driver** | `asyncpg` | Q4=B — matches the fully-async architecture (Application Design Q5) |
+| **Migrations** | Alembic | Q4=B — standard companion to SQLAlchemy/SQLModel |
+| **Password hashing** | `passlib[bcrypt]` | Q5=B — wrapper simplifies future algorithm migration if the bcrypt work factor or algorithm ever needs to change |
+| **Rate limiting** | `slowapi` (in-memory backend) | Q6=A — no Redis dependency needed for a single local-dev process; applied to `/auth/signin`, `/auth/forgot-password` (BR-14), and `/auth/signup` (BR-16) |
+| **Structured logging** | Python `logging` module + JSON formatter + request-ID filter/middleware | Q7=A — no extra dependency; satisfies SECURITY-03 |
+| **Testing — unit/integration** | `pytest` + `pytest-asyncio` + `httpx.AsyncClient` (ASGI transport) | Standard for async FastAPI apps (NFR-5); not treated as an open question |
+| **Testing — property-based** | `Hypothesis` | Already committed (NFR-PBT, PBT-09) |
+| **Database** | PostgreSQL | NFR-1 |
+
+## Dependency List (initial, for `pyproject.toml`)
+- `fastapi`
+- `uvicorn[standard]`
+- `sqlmodel`
+- `asyncpg`
+- `alembic`
+- `python-jose[cryptography]`
+- `passlib[bcrypt]`
+- `slowapi`
+- `pydantic[email]` (for `EmailStr` validation)
+- `python-dotenv` (env var / `.env` loading, NFR-4)
+
+**Dev/test-only dependencies**:
+- `pytest`
+- `pytest-asyncio`
+- `httpx`
+- `hypothesis`
+
+All versions to be pinned exactly in `uv.lock` at Code Generation time (SECURITY-10).

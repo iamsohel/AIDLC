@@ -1,0 +1,12 @@
+.aidlc
+
+# Python / auth-api
+.venv/
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+.hypothesis/
+*.egg-info/
+dist/
+build/

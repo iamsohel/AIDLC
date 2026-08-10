@@ -1,0 +1,133 @@
+# Components — Authentication REST API
+
+**Organization style** (per Q1=B): Feature/domain-grouped. All components below live under a single `auth` feature package rather than being split into top-level `routers/`, `services/`, `repositories/` directories. See `application-design.md` for the full directory layout.
+
+---
+
+## 1. AuthRouter
+**Purpose**: HTTP API layer. Declares the 7 authentication endpoints, performs request/response marshalling via Pydantic schemas, and delegates all business logic to `AuthService`.
+
+**Responsibilities**:
+- Define routes: `POST /auth/signup`, `POST /auth/signin`, `POST /auth/refresh`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `GET /auth/me`, `POST /auth/logout`
+- Apply rate limiting to `/auth/signin` and `/auth/forgot-password` via the `RateLimiter` dependency (Q4=A)
+- Apply the `CurrentUserDependency` to protected routes (`/auth/me`, `/auth/logout`)
+- Translate `AuthService` return values into HTTP responses (status codes, response schemas)
+- Contains **no** business logic itself — thin orchestration only
+
+**Interface**: FastAPI `APIRouter` instance, mounted in `main.py`
+
+---
+
+## 2. AuthService
+**Purpose**: Single orchestration component for all authentication business logic (per Q2=A). Handles signup, signin, refresh, logout, get-current-user, forgot-password, and reset-password directly — it does not delegate to sub-services, but does call shared utility modules (`PasswordUtils`, `JWTUtils`) and repositories.
+
+**Responsibilities**:
+- Enforce business rules: email uniqueness, password policy (FR-9), generic/no-enumeration error behavior (FR-2, FR-4), single-use reset tokens (FR-5), refresh token rotation and revocation (FR-3, FR-5, FR-7)
+- Coordinate calls to `UserRepository`, `PasswordResetTokenRepository`, `RefreshTokenRepository`
+- Call `PasswordUtils` for hashing/verification and `JWTUtils` for token issuance/validation/rotation
+- Raise domain exceptions (see `AuthExceptions`) on failure conditions; never leak internal details
+
+**Interface**: Plain Python class, instantiated per-request via FastAPI dependency injection (constructor takes repositories + config)
+
+---
+
+## 3. UserRepository
+**Purpose**: Data access for the `User` entity.
+
+**Responsibilities**:
+- CRUD-style access to `User` rows (create, get-by-email, get-by-id, update password hash)
+- No business logic — pure data access (per Q3=A repository pattern)
+
+**Interface**: Plain Python class wrapping an async SQLAlchemy session
+
+---
+
+## 4. PasswordResetTokenRepository
+**Purpose**: Data access for the `PasswordResetToken` entity.
+
+**Responsibilities**:
+- Create reset tokens, look up by token value, mark as used, check expiry state at the data level (query support; expiry/used business rules enforced in `AuthService`)
+
+**Interface**: Plain Python class wrapping an async SQLAlchemy session
+
+---
+
+## 5. RefreshTokenRepository
+**Purpose**: Data access for the `RefreshToken` (revocation-tracking) entity.
+
+**Responsibilities**:
+- Create refresh token records, look up by token identifier, revoke a single token, revoke all tokens for a user (used on password reset), check revocation/expiry state at the data level
+
+**Interface**: Plain Python class wrapping an async SQLAlchemy session
+
+---
+
+## 6. PasswordUtils
+**Purpose**: Utility module (not a service class, per Q2=A) for password hashing and verification using bcrypt.
+
+**Responsibilities**:
+- Hash a plaintext password
+- Verify a plaintext password against a stored hash
+- Since `bcrypt` is synchronous/CPU-bound, both operations are offloaded to a threadpool (`asyncio.to_thread`) per Q5, so they don't block the event loop
+
+**Interface**: Module-level async functions
+
+---
+
+## 7. JWTUtils
+**Purpose**: Utility module (not a service class, per Q2=A) for JWT access/refresh token issuance and validation.
+
+**Responsibilities**:
+- Issue signed access tokens (short-lived) and refresh tokens (longer-lived) with standard claims (sub, exp, iat, jti)
+- Decode and validate token signature/expiry/claims
+- Support the rotation pattern used by `/auth/refresh` (issue new refresh token, caller is responsible for revoking the old one via `RefreshTokenRepository`)
+
+**Interface**: Module-level functions (mostly CPU-light; not required to run in threadpool, but any measurably blocking calls follow the general Q5 threadpool-offload pattern)
+
+---
+
+## 8. CurrentUserDependency
+**Purpose**: FastAPI dependency that extracts and validates the bearer access token on protected routes, resolving it to the authenticated `User`.
+
+**Responsibilities**:
+- Extract `Authorization: Bearer` header
+- Validate token via `JWTUtils`
+- Load the user via `UserRepository`
+- Raise an authentication exception (401) on missing/expired/invalid token — no profile data leaked (FR-6)
+
+**Interface**: FastAPI `Depends()`-compatible callable
+
+---
+
+## 9. RateLimiter
+**Purpose**: Cross-cutting component enforcing NFR-3 rate limiting on `/auth/signin`, `/auth/forgot-password`, and `/auth/signup` (signup coverage added 2026-08-09 per user request — see BR-16).
+
+**Responsibilities**:
+- Apply per-IP and/or per-account throttling declaratively via FastAPI middleware/dependency (Q4=A)
+- Signin/forgot-password: both per-IP and per-account limits (BR-14); signup: per-IP only, no account exists yet (BR-16)
+- Reject requests exceeding the configured threshold with a generic throttling response
+
+**Interface**: Library-backed dependency/middleware (e.g., `slowapi`), configured centrally and attached to specific routes in `AuthRouter`
+
+---
+
+## 10. AuthExceptions
+**Purpose**: Domain exception types raised by `AuthService` (e.g., `InvalidCredentialsError`, `EmailAlreadyRegisteredError`, `InvalidOrExpiredTokenError`, `InvalidOrExpiredResetTokenError`).
+
+**Responsibilities**:
+- Represent business-rule failures without HTTP concerns
+- Consumed by `GlobalExceptionHandlers` to produce generic, non-leaking HTTP error responses (SECURITY-09)
+
+**Interface**: Python exception classes
+
+---
+
+## 11. GlobalExceptionHandlers
+**Purpose**: Cross-cutting component translating `AuthExceptions` (and unexpected errors) into HTTP responses.
+
+**Responsibilities**:
+- Map each domain exception to the correct HTTP status/response body
+- Ensure no stack traces or internal details leak in production responses (SECURITY-09, SECURITY-15)
+- Fail closed on unexpected errors (generic 500 response)
+
+**Interface**: FastAPI exception handler functions, registered in `main.py`
