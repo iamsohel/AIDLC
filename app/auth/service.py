@@ -43,6 +43,14 @@ def normalize_email(email: str) -> str:
     return email.strip().lower()
 
 
+def _ensure_aware_utc(dt: datetime) -> datetime:
+    """asyncpg/SQLAlchemy can return naive datetimes for timestamptz columns
+    depending on driver settings, even though every value this app writes is
+    UTC-aware (_utcnow() in models.py). Normalize before comparing against an
+    in-memory aware datetime.now(timezone.utc) to avoid TypeError."""
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
 def validate_password_policy(password: str) -> None:
     """BR-2: minimum 8 characters, no other complexity requirements."""
     if len(password) < _MIN_PASSWORD_LENGTH:
@@ -107,7 +115,11 @@ class AuthService:
 
         existing = await self._refresh_tokens.get_by_identifier(claims.jti)
         now = datetime.now(timezone.utc)
-        if existing is None or existing.revoked_at is not None or existing.expires_at <= now:
+        if (
+            existing is None
+            or existing.revoked_at is not None
+            or _ensure_aware_utc(existing.expires_at) <= now
+        ):
             raise InvalidOrExpiredTokenError("Refresh token is invalid, expired, or revoked")
 
         await self._refresh_tokens.revoke(claims.jti)

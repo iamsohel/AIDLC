@@ -6,7 +6,7 @@ aidlc-docs/construction/plans/auth-api-code-generation-plan.md (Steps 9-29).
 
 from fastapi import APIRouter, Depends, Request, status
 
-from app.auth.schemas import SigninRequest, SignupRequest, TokenPair, UserPublic
+from app.auth.schemas import RefreshRequest, SigninRequest, SignupRequest, TokenPair, UserPublic
 from app.auth.service import AuthService, normalize_email
 from app.config import get_settings
 from app.rate_limiter import limiter, parse_rate, signin_account_limiter
@@ -37,4 +37,10 @@ async def signin(
     signin_account_limiter.check(normalize_email(payload.email), limit=limit, window_seconds=window_seconds)
 
     access_token, refresh_token = await service.signin(payload.email, payload.password)
+    return TokenPair(access_token=access_token, refresh_token=refresh_token)
+
+
+@router.post("/refresh", response_model=TokenPair)
+async def refresh(payload: RefreshRequest, service: AuthService = Depends(AuthService)) -> TokenPair:
+    access_token, refresh_token = await service.refresh_tokens(payload.refresh_token)
     return TokenPair(access_token=access_token, refresh_token=refresh_token)
