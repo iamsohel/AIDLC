@@ -36,7 +36,11 @@ TEST_DATABASE_URL = os.environ.get(
 
 @pytest_asyncio.fixture
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
-    engine = create_async_engine(TEST_DATABASE_URL, pool_pre_ping=True)
+    engine = create_async_engine(
+        TEST_DATABASE_URL,
+        pool_pre_ping=True,
+        connect_args={"server_settings": {"timezone": "UTC"}},
+    )
     try:
         async with engine.begin() as conn:
             await conn.run_sync(SQLModel.metadata.create_all)

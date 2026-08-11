@@ -19,6 +19,11 @@ engine = create_async_engine(
     settings.database_url,
     pool_size=5,
     pool_pre_ping=True,
+    # Force the Postgres session timezone to UTC: asyncpg otherwise returns
+    # timestamptz values converted to the server's local session timezone
+    # (and SQLAlchemy strips tzinfo on the way back), silently corrupting
+    # any datetime read back from the DB by the server's UTC offset.
+    connect_args={"server_settings": {"timezone": "UTC"}},
 )
 
 async_session_factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
