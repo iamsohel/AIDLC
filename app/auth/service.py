@@ -12,6 +12,9 @@ update required by reset_password (BR-11).
 
 from __future__ import annotations
 
+import hashlib
+import logging
+import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends
@@ -30,7 +33,10 @@ from app.auth.repository import PasswordResetTokenRepository, RefreshTokenReposi
 from app.config import get_settings
 from app.db import get_session
 
+logger = logging.getLogger(__name__)
+
 _MIN_PASSWORD_LENGTH = 8
+_RESET_TOKEN_LIFETIME_HOURS = 24  # FR-4
 
 # Fixed, valid bcrypt hash used as a decoy verify target when the submitted
 # email doesn't match any account, so an unknown-email signin still performs
@@ -133,3 +139,24 @@ class AuthService:
         await self._session.commit()
 
         return new_access_token, new_refresh_token
+
+    async def request_password_reset(self, email: str) -> None:
+        """Workflow 4 (BR-9, BR-10). Per-IP/per-account rate limiting (BR-14) is
+        applied at the router layer, same pattern as signin. Always returns None
+        regardless of whether the email matched an account (BR-9: caller cannot
+        distinguish the two cases via this method's behavior)."""
+        normalized_email = normalize_email(email)
+        user = await self._users.get_by_email(normalized_email)
+
+        if user is not None:
+            raw_token = secrets.token_urlsafe(32)
+            token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+            expires_at = datetime.now(timezone.utc) + timedelta(hours=_RESET_TOKEN_LIFETIME_HOURS)
+            await self._reset_tokens.create(user_id=user.id, token_hash=token_hash, expires_at=expires_at)
+            await self._session.commit()
+
+            settings = get_settings()
+            if settings.dev_mode:
+                # DEV-MODE ONLY (FR-4): logs the raw reset token instead of emailing it.
+                # MUST NOT be reachable when dev_mode is False (SECURITY-03 exception, explicitly flagged).
+                logger.info("DEV-MODE password reset token for %s: %s", user.id, raw_token)
