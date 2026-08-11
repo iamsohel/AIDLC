@@ -16,8 +16,9 @@ from collections.abc import AsyncGenerator
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel, text
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 os.environ.setdefault("JWT_SECRET", "test-secret-not-for-production-use-only")
 os.environ.setdefault(

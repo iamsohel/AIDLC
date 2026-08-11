@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.auth.exceptions import InvalidOrExpiredTokenError
 from app.auth.jwt_utils import decode_access_token

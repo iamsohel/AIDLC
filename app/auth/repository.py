@@ -9,8 +9,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select, update
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.auth.models import PasswordResetToken, RefreshToken, User
 
