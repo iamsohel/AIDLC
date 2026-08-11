@@ -17,8 +17,13 @@ from datetime import datetime, timedelta, timezone
 from fastapi import Depends
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.auth.exceptions import EmailAlreadyRegisteredError, InvalidCredentialsError, PasswordPolicyError
-from app.auth.jwt_utils import create_access_token, create_refresh_token
+from app.auth.exceptions import (
+    EmailAlreadyRegisteredError,
+    InvalidCredentialsError,
+    InvalidOrExpiredTokenError,
+    PasswordPolicyError,
+)
+from app.auth.jwt_utils import create_access_token, create_refresh_token, decode_refresh_token
 from app.auth.models import User
 from app.auth.password_utils import hash_password, verify_password
 from app.auth.repository import PasswordResetTokenRepository, RefreshTokenRepository, UserRepository
@@ -95,3 +100,24 @@ class AuthService:
         await self._session.commit()
 
         return access_token, refresh_token
+
+    async def refresh_tokens(self, refresh_token: str) -> tuple[str, str]:
+        """Workflow 3 (BR-7, BR-8): validate + rotate a refresh token."""
+        claims = decode_refresh_token(refresh_token)  # raises InvalidOrExpiredTokenError on bad sig/expiry/type
+
+        existing = await self._refresh_tokens.get_by_identifier(claims.jti)
+        now = datetime.now(timezone.utc)
+        if existing is None or existing.revoked_at is not None or existing.expires_at <= now:
+            raise InvalidOrExpiredTokenError("Refresh token is invalid, expired, or revoked")
+
+        await self._refresh_tokens.revoke(claims.jti)
+
+        new_access_token = create_access_token(claims.sub)
+        new_refresh_token, new_jti = create_refresh_token(claims.sub)
+
+        settings = get_settings()
+        new_expires_at = now + timedelta(seconds=settings.refresh_token_lifetime_seconds)
+        await self._refresh_tokens.create(user_id=claims.sub, token_identifier=new_jti, expires_at=new_expires_at)
+        await self._session.commit()
+
+        return new_access_token, new_refresh_token
