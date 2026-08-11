@@ -10,7 +10,7 @@
 | **ORM / DB layer** | SQLModel (built on SQLAlchemy 2.0, Pydantic-integrated) | Q4=B — single model definition serves both DB schema and (where appropriate) API validation, reducing duplication between `models.py` and `schemas.py` |
 | **DB driver** | `asyncpg` | Q4=B — matches the fully-async architecture (Application Design Q5) |
 | **Migrations** | Alembic | Q4=B — standard companion to SQLAlchemy/SQLModel |
-| **Password hashing** | `passlib[bcrypt]` | Q5=B — wrapper simplifies future algorithm migration if the bcrypt work factor or algorithm ever needs to change |
+| **Password hashing** | `passlib[bcrypt]`, with `bcrypt` pinned to `>=4.0.1,<4.1.0` | Q5=B — wrapper simplifies future algorithm migration if the bcrypt work factor or algorithm ever needs to change. **Discovered during Code Generation (SCRUM-19)**: passlib 1.7.4 (unmaintained since 2020) breaks on `bcrypt>=4.1` (`module 'bcrypt' has no attribute '__about__'`); pinned bcrypt below that line for compatibility rather than reopening this NFR decision |
 | **Rate limiting** | `slowapi` (in-memory backend) | Q6=A — no Redis dependency needed for a single local-dev process; applied to `/auth/signin`, `/auth/forgot-password` (BR-14), and `/auth/signup` (BR-16) |
 | **Structured logging** | Python `logging` module + JSON formatter + request-ID filter/middleware | Q7=A — no extra dependency; satisfies SECURITY-03 |
 | **Testing — unit/integration** | `pytest` + `pytest-asyncio` + `httpx.AsyncClient` (ASGI transport) | Standard for async FastAPI apps (NFR-5); not treated as an open question |
