@@ -5,3 +5,23 @@ aidlc-docs/construction/plans/auth-api-code-generation-plan.md (Steps 9-29).
 """
 
 from __future__ import annotations
+
+from uuid import UUID
+
+from pydantic import BaseModel, EmailStr, Field
+
+
+class SignupRequest(BaseModel):
+    email: EmailStr
+    first_name: str = Field(min_length=1)
+    last_name: str = Field(min_length=1)
+    password: str = Field(min_length=8)
+
+
+class UserPublic(BaseModel):
+    model_config = {"from_attributes": True}
+
+    id: UUID
+    email: str
+    first_name: str
+    last_name: str
