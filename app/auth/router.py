@@ -6,10 +6,18 @@ aidlc-docs/construction/plans/auth-api-code-generation-plan.md (Steps 9-29).
 
 from fastapi import APIRouter, Depends, Request, status
 
-from app.auth.schemas import RefreshRequest, SigninRequest, SignupRequest, TokenPair, UserPublic
+from app.auth.schemas import (
+    ForgotPasswordRequest,
+    GenericAck,
+    RefreshRequest,
+    SigninRequest,
+    SignupRequest,
+    TokenPair,
+    UserPublic,
+)
 from app.auth.service import AuthService, normalize_email
 from app.config import get_settings
-from app.rate_limiter import limiter, parse_rate, signin_account_limiter
+from app.rate_limiter import forgot_password_account_limiter, limiter, parse_rate, signin_account_limiter
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -44,3 +52,20 @@ async def signin(
 async def refresh(payload: RefreshRequest, service: AuthService = Depends(AuthService)) -> TokenPair:
     access_token, refresh_token = await service.refresh_tokens(payload.refresh_token)
     return TokenPair(access_token=access_token, refresh_token=refresh_token)
+
+
+@router.post("/forgot-password", response_model=GenericAck)
+@limiter.limit(get_settings().forgot_password_rate_limit_per_ip)
+async def forgot_password(
+    request: Request, payload: ForgotPasswordRequest, service: AuthService = Depends(AuthService)
+) -> GenericAck:
+    """BR-9, BR-14: identical response regardless of whether the email matched
+    an account; per-IP limit declarative, per-account limit checked explicitly."""
+    settings = get_settings()
+    limit, window_seconds = parse_rate(settings.forgot_password_rate_limit_per_account)
+    forgot_password_account_limiter.check(
+        normalize_email(payload.email), limit=limit, window_seconds=window_seconds
+    )
+
+    await service.request_password_reset(payload.email)
+    return GenericAck()

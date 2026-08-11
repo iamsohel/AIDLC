@@ -39,3 +39,14 @@ class TokenPair(BaseModel):
 
 class RefreshRequest(BaseModel):
     refresh_token: str
+
+
+class GenericAck(BaseModel):
+    """Deliberately generic acknowledgement — same shape/content regardless
+    of whether the underlying operation actually did anything (BR-9)."""
+
+    detail: str = "If the request is valid, it has been processed."
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
