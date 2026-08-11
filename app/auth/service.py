@@ -12,16 +12,25 @@ update required by reset_password (BR-11).
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 from fastapi import Depends
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.auth.exceptions import EmailAlreadyRegisteredError, PasswordPolicyError
+from app.auth.exceptions import EmailAlreadyRegisteredError, InvalidCredentialsError, PasswordPolicyError
+from app.auth.jwt_utils import create_access_token, create_refresh_token
 from app.auth.models import User
-from app.auth.password_utils import hash_password
+from app.auth.password_utils import hash_password, verify_password
 from app.auth.repository import PasswordResetTokenRepository, RefreshTokenRepository, UserRepository
+from app.config import get_settings
 from app.db import get_session
 
 _MIN_PASSWORD_LENGTH = 8
+
+# Fixed, valid bcrypt hash used as a decoy verify target when the submitted
+# email doesn't match any account, so an unknown-email signin still performs
+# a bcrypt comparison (BR-4: caller cannot distinguish the two cases).
+_DUMMY_PASSWORD_HASH = "$2b$12$CwTycUXWue0Thq9StjUM0uJ8i4v.q6c0RY0GwCLz7XFA0gGqHqNQe"
 
 
 def normalize_email(email: str) -> str:
@@ -62,3 +71,27 @@ class AuthService:
         )
         await self._session.commit()
         return user
+
+    async def signin(self, email: str, password: str) -> tuple[str, str]:
+        """Workflow 2 (BR-4). Per-IP/per-account rate limiting (BR-14) is applied
+        at the router layer (per-IP via slowapi) and by the caller checking the
+        per-account AccountRateLimiter before invoking this method."""
+        normalized_email = normalize_email(email)
+        user = await self._users.get_by_email(normalized_email)
+
+        if user is None:
+            await verify_password(password, _DUMMY_PASSWORD_HASH)
+            raise InvalidCredentialsError("Invalid email or password")
+
+        if not await verify_password(password, user.password_hash):
+            raise InvalidCredentialsError("Invalid email or password")
+
+        access_token = create_access_token(user.id)
+        refresh_token, jti = create_refresh_token(user.id)
+
+        settings = get_settings()
+        expires_at = datetime.now(timezone.utc) + timedelta(seconds=settings.refresh_token_lifetime_seconds)
+        await self._refresh_tokens.create(user_id=user.id, token_identifier=jti, expires_at=expires_at)
+        await self._session.commit()
+
+        return access_token, refresh_token
