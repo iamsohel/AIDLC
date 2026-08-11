@@ -6,10 +6,10 @@ aidlc-docs/construction/plans/auth-api-code-generation-plan.md (Steps 9-29).
 
 from fastapi import APIRouter, Depends, Request, status
 
-from app.auth.schemas import SignupRequest, UserPublic
-from app.auth.service import AuthService
+from app.auth.schemas import SigninRequest, SignupRequest, TokenPair, UserPublic
+from app.auth.service import AuthService, normalize_email
 from app.config import get_settings
-from app.rate_limiter import limiter
+from app.rate_limiter import limiter, parse_rate, signin_account_limiter
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -22,3 +22,19 @@ async def signup(
     """BR-16: per-IP rate limit applied declaratively before this handler runs."""
     user = await service.signup(payload.email, payload.first_name, payload.last_name, payload.password)
     return UserPublic.model_validate(user)
+
+
+@router.post("/signin", response_model=TokenPair)
+@limiter.limit(get_settings().signin_rate_limit_per_ip)
+async def signin(
+    request: Request, payload: SigninRequest, service: AuthService = Depends(AuthService)
+) -> TokenPair:
+    """BR-14: per-IP limit applied declaratively (slowapi); per-account limit
+    checked explicitly here since the account key is only available after the
+    request body is parsed."""
+    settings = get_settings()
+    limit, window_seconds = parse_rate(settings.signin_rate_limit_per_account)
+    signin_account_limiter.check(normalize_email(payload.email), limit=limit, window_seconds=window_seconds)
+
+    access_token, refresh_token = await service.signin(payload.email, payload.password)
+    return TokenPair(access_token=access_token, refresh_token=refresh_token)

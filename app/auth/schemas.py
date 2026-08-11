@@ -25,3 +25,13 @@ class UserPublic(BaseModel):
     email: str
     first_name: str
     last_name: str
+
+
+class SigninRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class TokenPair(BaseModel):
+    access_token: str
+    refresh_token: str
