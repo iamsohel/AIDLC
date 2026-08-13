@@ -10,6 +10,7 @@ from app.auth.schemas import (
     ForgotPasswordRequest,
     GenericAck,
     RefreshRequest,
+    ResetPasswordRequest,
     SigninRequest,
     SignupRequest,
     TokenPair,
@@ -68,4 +69,13 @@ async def forgot_password(
     )
 
     await service.request_password_reset(payload.email)
+    return GenericAck()
+
+
+@router.post("/reset-password", response_model=GenericAck)
+async def reset_password(
+    payload: ResetPasswordRequest, service: AuthService = Depends(AuthService)
+) -> GenericAck:
+    """BR-11: generic error on any validation failure (handled via exception_handlers)."""
+    await service.reset_password(payload.reset_token, payload.new_password)
     return GenericAck()
