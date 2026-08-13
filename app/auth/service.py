@@ -23,6 +23,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.auth.exceptions import (
     EmailAlreadyRegisteredError,
     InvalidCredentialsError,
+    InvalidOrExpiredResetTokenError,
     InvalidOrExpiredTokenError,
     PasswordPolicyError,
 )
@@ -160,3 +161,23 @@ class AuthService:
                 # DEV-MODE ONLY (FR-4): logs the raw reset token instead of emailing it.
                 # MUST NOT be reachable when dev_mode is False (SECURITY-03 exception, explicitly flagged).
                 logger.info("DEV-MODE password reset token for %s: %s", user.id, raw_token)
+
+    async def reset_password(self, reset_token: str, new_password: str) -> None:
+        """Workflow 5 (BR-11). Validates the reset token and new password, then
+        performs the update/mark-used/revoke-all as a single business
+        transaction (one commit at the end) so a failure partway through
+        cannot leave inconsistent state (nfr-requirements.md Reliability)."""
+        token_hash = hashlib.sha256(reset_token.encode()).hexdigest()
+        token = await self._reset_tokens.get_by_token_hash(token_hash)
+
+        now = datetime.now(timezone.utc)
+        if token is None or token.used_at is not None or _ensure_aware_utc(token.expires_at) <= now:
+            raise InvalidOrExpiredResetTokenError("Reset token is invalid, expired, or already used")
+
+        validate_password_policy(new_password)
+
+        new_hash = await hash_password(new_password)
+        await self._users.update_password_hash(token.user_id, new_hash)
+        await self._reset_tokens.mark_used(token.id)
+        await self._refresh_tokens.revoke_all_for_user(token.user_id)
+        await self._session.commit()
