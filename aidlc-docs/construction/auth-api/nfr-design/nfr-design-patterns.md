@@ -21,3 +21,20 @@ N/A — single local process (NFR-4). No pattern applied.
 
 ## Logical Components
 No health-check endpoint added (Q2=B) — strictly the 7 endpoints from `requirements.md`. See `logical-components.md` for the full list of concrete components this NFR design introduces beyond Application Design's component set (middleware, engine configuration, logging setup).
+
+---
+
+## Feature Increment: Birthday Wish Email (added 2026-08-17)
+
+## Resilience Patterns (additions)
+- **Misfire catch-up**: `APScheduler`'s `misfire_grace_time` is configured (Q1=A) so that if the app is down/restarting at exactly 00:00 Asia/Dhaka, the run still fires as soon as the app is back up, as long as it's still the same calendar day. If the app is down for the entire day, that day's run is skipped (grace window exceeded) — no cross-day backfill.
+- **SMTP connection reuse with reconnect-on-failure**: `EmailSender` opens one SMTP connection per `BirthdayEmailJob.run()` and reuses it across all sends in that run (Q4=A). If a send fails due to a dropped/stale connection, `EmailSender` attempts one reconnect before the next user's send — this preserves BR-21's per-user failure isolation (one user's failure, even a connection-level one, doesn't abort the run for the remaining users)
+- **Fail-fast startup carried from NFR Requirements**: the app refuses to start if SMTP config is incomplete (Clarification Q1=B) — this is a startup-time resilience decision, not a runtime one
+
+## Performance Patterns (additions)
+- No index added on `date_of_birth` (Q2=B) — a full scan of the `user` table for month/day matching is acceptable at this project's local-dev/demo scale, consistent with the existing "correctness first, no formal throughput target" stance carried from `nfr-requirements.md`
+- Sequential (not concurrent) sends within a run — matches the single-reused-SMTP-connection pattern above and keeps the implementation simple; acceptable given no throughput target exists
+
+## Security Patterns (additions)
+- **Job-run correlation ID**: `BirthdayEmailJob.run()` generates a `job_run_id` (UUID4) once per invocation, bound into a `contextvars`-backed logging filter the same way the existing Request-ID Middleware works for HTTP requests (Q3=A) — every log line for that run (matched count, each per-user outcome, the final summary) carries the same `job_run_id`, making a single run's logs easy to isolate even though the job has no HTTP request to anchor a correlation ID to
+- SMTP credential handling, PII-minimization in logs, and the self-service `date_of_birth` authorization surface: carried unchanged from `nfr-requirements.md`

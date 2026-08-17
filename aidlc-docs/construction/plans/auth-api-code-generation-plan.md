@@ -37,8 +37,8 @@
 - [ ] Step 18 (SCRUM-33): Forgot Password service logic
 - [ ] Step 19 (SCRUM-34): Forgot Password router + schemas
 - [ ] Step 20 (SCRUM-35): Forgot Password tests
-- [ ] Step 21 (SCRUM-36): Reset Password service logic
-- [ ] Step 22 (SCRUM-37): Reset Password router + schemas
+- [x] Step 21 (SCRUM-36): Reset Password service logic
+- [x] Step 22 (SCRUM-37): Reset Password router + schemas
 - [ ] Step 23 (SCRUM-38): Reset Password tests
 - [ ] Step 24 (SCRUM-39): Get Current User service wiring
 - [ ] Step 25 (SCRUM-40): Get Current User router + schema
@@ -62,3 +62,19 @@ Covered within Step 2 (SCRUM-17) — Alembic init + initial migration.
 
 ## Story Traceability
 All 7 stories (US-1..US-7 / SCRUM-8..14) are covered by Steps 9-29 above. See `unit-of-work-story-map.md` for the master mapping.
+
+## Related Changes
+
+### Users CRUD API (openspec change `add-users-crud-api`)
+Not part of the Jira-driven step sequence above — planned and implemented via OpenSpec (`openspec/changes/add-users-crud-api/`). Adds:
+
+- **Self-service** (any authenticated user, own account only): `GET /users/me`, `PATCH /users/me`, `DELETE /users/me` (soft-deactivates the account).
+- **Admin** (requires `is_admin`): `GET /admin/users` (paginated, active users only), `GET /admin/users/{id}`, `PATCH /admin/users/{id}`, `DELETE /admin/users/{id}` (soft-deactivate any account).
+- `User` gained `is_admin: bool` and `deleted_at: datetime | None` columns (Alembic migration `c1f365c64807`).
+- Deactivated (`deleted_at` set) accounts are rejected at `/auth/signin`, `/auth/refresh`, and every route behind `get_current_user` — including `/users/me` and `/admin/users/*` themselves.
+
+**Provisioning the first admin** — there is no "promote to admin" endpoint by design (see the change's `design.md` Non-Goals). Set the first admin directly in the database after that user has signed up:
+
+```sql
+UPDATE "user" SET is_admin = true WHERE email = 'the-admin@example.com';
+```

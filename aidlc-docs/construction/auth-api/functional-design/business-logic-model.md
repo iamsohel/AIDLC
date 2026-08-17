@@ -100,3 +100,49 @@ Logout ──────────────► RefreshToken (update)
 | Invalid/expired/revoked refresh token | Token Refresh |
 | Invalid/expired/used reset token | Reset Password |
 | Rate limit exceeded | Signin, Forgot Password, Signup |
+
+---
+
+## Feature Increment: Birthday Wish Email (added 2026-08-17)
+
+## Workflow 8: Update Own Profile — extended (US-existing / FR-10)
+`PATCH /users/me` gains `date_of_birth`:
+1. (Existing steps unchanged: resolve authenticated user, normalize/validate `email` if provided)
+2. If `date_of_birth` provided: validate against BR-17 (not future, ≤120 years ago) → fail with a validation error if out of bounds
+3. Persist updated fields, including `date_of_birth`, via `UserRepository.update_profile`
+4. Return updated `UserProfile` (now includes `date_of_birth`)
+
+**Inputs**: (existing) first_name, last_name, email — plus `date_of_birth`
+**Outputs**: `UserProfile` (success) | validation error
+**Data touched**: `User` (update)
+
+## Workflow 9: Daily Birthday Email Run (FR-11, FR-12, FR-13, FR-14)
+Triggered by `BirthdayScheduler`'s cron trigger (00:00 Asia/Dhaka) — **no HTTP entrypoint** (FR-14).
+
+1. Resolve `today` as a calendar date in the Asia/Dhaka timezone
+2. Query `UserRepository.get_birthday_matches(today.month, today.day)`:
+   - Matches BR-18 (month/day match, including the leap-day exception — a Feb-29 user matches only when `today` is itself Feb 29)
+   - Excludes soft-deleted users (BR-19)
+   - Excludes users already emailed this calendar year (BR-20)
+3. For each matched user, in sequence:
+   a. Build the fixed template (BR-22) with the user's `first_name`
+   b. Call `EmailSender.send(user.email, subject, body)`
+   c. On success: `UserRepository.mark_birthday_email_sent(user.id, today)` immediately (BR-20/BR-21)
+   d. On failure: log failure (user id + reason), leave `last_birthday_email_sent_at` unchanged, continue to next user (BR-21)
+4. Log one structured run summary: `{matched_count, sent_count, failed_count}` (BR-21)
+
+**Inputs**: none (scheduler-triggered, no request payload)
+**Outputs**: none returned to a caller — structured log summary only
+**Data touched**: `User` (read for matching, update per successful send)
+
+## Cross-Cutting Data Flow Summary (addition)
+```
+Update Own Profile (date_of_birth) ──► User (update)
+Daily Birthday Email Run ────────────► User (read: matching) + User (update: idempotency, per successful send)
+```
+
+## Error Taxonomy (addition)
+| Business Failure | Triggering Workflows |
+|---|---|
+| `date_of_birth` out of plausible bounds (BR-17) | Update Own Profile |
+| Email delivery failure (per-user, non-aborting) | Daily Birthday Email Run |

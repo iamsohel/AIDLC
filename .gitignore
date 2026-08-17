@@ -1,4 +1,5 @@
 .aidlc
+.claude/settings.local.json
 
 # Python / auth-api
 .venv/

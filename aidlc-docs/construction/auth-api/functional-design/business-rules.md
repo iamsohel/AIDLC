@@ -76,3 +76,39 @@ No business-rule failure response (invalid credentials, invalid/expired reset to
 - No per-account key is used (there is no account yet at signup time, unlike BR-14's signin/forgot-password limits)
 - Exceeding the limit results in a throttling response before any signup business logic (email-uniqueness check, hashing, insert) executes
 - Rationale: mitigates automated/bulk fake-account creation (bot abuse) without requiring CAPTCHA or email verification, both out of scope per FR-1's "no email verification required" decision
+
+---
+
+## Feature Increment: Birthday Wish Email (added 2026-08-17)
+
+## BR-17: `date_of_birth` Validation (traces to FR-10)
+When set via `PATCH /users/me` (or the admin equivalent):
+- Must not be a future date (relative to "today" in Asia/Dhaka)
+- Must not be more than 120 years in the past
+- Any other syntactically valid date is accepted — no additional business meaning is attached to the value beyond birthday matching (BR-18)
+- Violating either bound is a validation error, same class as existing profile-update validation failures (generic 422-style response, no special handling)
+
+## BR-18: Birthday Matching, Including Leap-Day (traces to FR-11)
+- A user matches "today" if `date_of_birth.month == today.month AND date_of_birth.day == today.day`, where `today` is resolved once in the **Asia/Dhaka** timezone (NFR-7)
+- **Leap-day exception**: a user born on **February 29** matches **only** when today is itself February 29 (i.e. only in actual leap years) — they are **not** shifted to February 28 or March 1 in non-leap years, and simply have no match that year
+- Users with `date_of_birth IS NULL` never match
+
+## BR-19: Exclusions (traces to FR-11, FR-5 Requirements Q5=A)
+A user matching BR-18 is excluded from the send if either:
+- `deleted_at IS NOT NULL` (soft-deleted), OR
+- Idempotency exclusion applies (BR-20)
+
+## BR-20: Idempotency Window (traces to FR-12)
+- A user is skipped if `last_birthday_email_sent_at IS NOT NULL AND last_birthday_email_sent_at.year == today.year` — i.e. idempotency is **per calendar year**, not per exact day. Once emailed for a given year's birthday, no further birthday email is sent to that user until the following year, even if the job is re-triggered on a later date within the same year.
+- On a successful send, `last_birthday_email_sent_at` is set to today's date (Asia/Dhaka) immediately for that user (per-user write, not batched — BR-21)
+- On a failed send, `last_birthday_email_sent_at` is left unchanged, so the user remains eligible for a retry on a subsequent run (same day or later, as long as it's still the same matching year)
+
+## BR-21: Run Failure Isolation & Observability (traces to NFR-8)
+- A per-user send failure (`EmailSender.send` raising) is caught, logged (user id + failure reason, never the email body/subject content or full stack trace details beyond what's needed to diagnose), and the run continues to the next matched user — one user's failure never blocks or aborts the rest of the run
+- No automatic retry-with-backoff is performed within a single run (Requirements NFR-8/Q7=A) — a failed user is only retried by a subsequent scheduled run (next day) or a manual re-trigger, either of which re-evaluates BR-20 fresh
+- At the end of every run, `BirthdayEmailJob` logs one structured summary record: matched count, sent count, failed count — independent of whether the run had zero matches
+
+## BR-22: Fixed Email Template (traces to FR-13)
+- Subject: `"Happy Birthday, {first_name}!"`
+- Body: a short, fixed plaintext greeting referencing `first_name` only — no other user data (email, account age, etc.) is included in the message content
+- Not configurable in this scope (Requirements Q6=A)

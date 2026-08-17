@@ -264,3 +264,182 @@
 **Context**: NFR Design marked complete; Code Generation (unit: auth-api) started, driven by Jira.
 
 ---
+
+## New Feature Request — Birthday Wish Email
+**Timestamp**: 2026-08-17T00:00:00Z
+**User Input**: "using AIDLC send birthday wish email to those user whose birthday is today and send email at 12:00 am."
+**AI Response**: "Resumed existing brownfield AI-DLC project (previously greenfield, now mid-Construction on auth-api unit, Code Generation in progress per Jira SCRUM-16..44). Classified this as a new, additive feature request separate from the in-progress auth-api code generation. Intent analysis: New Feature, brownfield, Multiple Components scope (User model change + new service/job + scheduling + email delivery), Moderate-to-Complex (no existing real email-sending infra — password reset currently only logs the token in DEV-MODE; no birthday field on User; no scheduler in the codebase). Inspected app/auth/models.py (User has no date_of_birth field) and app/auth/service.py (password reset is DEV-MODE log-only, no real SMTP/email provider integrated). Creating requirement-verification-questions.md before generating requirements.md."
+**Context**: Requirements Analysis stage (new increment), INCEPTION phase, brownfield resume. Gate: awaiting answers before generating requirements.md for this feature.
+
+---
+
+## Requirements Analysis — Birthday Wish Email (Answers Received)
+**Timestamp**: 2026-08-17T00:10:00Z
+**User Input**: "done" — requirement-verification-questions.md answered: Q1=A (nullable date_of_birth on User), Q2=A (real SMTP delivery), Q3=A (in-process APScheduler), Q4=Other "Dhaka bangladesh" (interpreted as fixed business timezone Asia/Dhaka), Q5=A (exclude only soft-deleted users), Q6=A (fixed simple template), Q7=A (idempotency tracking, no retry-with-backoff), Q8=A (no HTTP endpoint, purely internal job — consistent with Q3=A)
+**AI Response**: "No contradictions detected; Q3=A and Q8=A are mutually consistent (in-process scheduler implies no HTTP surface). Appended 'Feature Increment: Birthday Wish Email' section to requirements.md (FR-10..FR-14, NFR-6..NFR-9) covering: date_of_birth field, daily 00:00 Asia/Dhaka APScheduler job, soft-delete exclusion, idempotency via last-sent tracking, fixed email template, real SMTP delivery, and no new HTTP surface."
+**Context**: Requirements Analysis stage (new increment), INCEPTION phase. Gate passed — proceeding to present completion message and await approval.
+
+---
+
+## Requirements Analysis — Birthday Wish Email — Approved
+**Timestamp**: 2026-08-17T00:15:00Z
+**User Input**: "approve"
+**AI Response**: "Requirements Analysis approved for the Birthday Wish Email increment (User Stories stage skipped, no objection raised). Proceeding to Workflow Planning."
+**Context**: Requirements Analysis stage complete for this increment, INCEPTION phase. Moving to Workflow Planning.
+
+---
+
+## Workflow Planning — Birthday Wish Email
+**Timestamp**: 2026-08-17T00:20:00Z
+**AI Prompt**: "Presenting execution plan for approval."
+**User Response**: (pending)
+**Status**: Plan created — execution-plan-birthday-email.md. Recommends EXECUTE for Application Design, Functional Design, NFR Requirements, NFR Design; SKIP for Units Generation and Infrastructure Design (consistent with project-wide NFR-4 decision); Code Generation and Build and Test always execute. Risk assessed as Medium (touches shared User table, two new external dependencies: SMTP + scheduler).
+**Context**: Workflow Planning stage complete for this increment, INCEPTION phase. Awaiting user approval before proceeding to Application Design.
+
+---
+
+## Workflow Planning — Birthday Wish Email — Approved
+**Timestamp**: 2026-08-17T00:22:00Z
+**User Input**: "approve"
+**AI Response**: "Execution plan approved as-is (Application Design/Functional Design/NFR Requirements/NFR Design execute; Units Generation/Infrastructure Design skip). Proceeding to Application Design."
+**Context**: Workflow Planning stage complete for this increment, INCEPTION phase. Moving to Application Design.
+
+---
+
+## Application Design — Birthday Wish Email — Plan Created
+**Timestamp**: 2026-08-17T00:25:00Z
+**AI Response**: "Created application-design-plan-birthday-email.md with 4 questions: (1) component package placement, (2) whether date_of_birth should be settable via the existing PATCH /users/me self-service endpoint, (3) general-purpose vs birthday-specific EmailSender, (4) single BirthdayEmailJob orchestrator vs split query/job components. Noted context: no lifespan handler exists yet in app/main.py (will be added regardless), and this project favors single-orchestrator-per-feature design (AuthService precedent)."
+**Context**: Application Design stage (new increment), INCEPTION phase. Gate: awaiting answers before generating design artifacts.
+
+---
+
+## Application Design — Birthday Wish Email — Answers Received & Generated
+**Timestamp**: 2026-08-17T00:35:00Z
+**User Input**: "done" — application-design-plan-birthday-email.md answered: Q1=B (components inside existing app/auth package), Q2=A (date_of_birth settable via existing PATCH /users/me), Q3=A (general-purpose EmailSender), Q4=A (single BirthdayEmailJob orchestrator, no separate query service)
+**AI Response**: "No contradictions detected; all 4 answers mutually consistent and align with the project's existing single-package/single-orchestrator design precedent. Appended Birthday Wish Email sections to components.md (3 new: EmailSender, BirthdayEmailJob, BirthdayScheduler; 2 extended: UserRepository, UserService/app.users schemas), component-methods.md, services.md, component-dependency.md, and application-design.md (directory structure, traceability, deferred items)."
+**Context**: Application Design stage (new increment), INCEPTION phase. Presenting completion message and awaiting approval.
+
+---
+
+## Application Design — Birthday Wish Email — Approved
+**Timestamp**: 2026-08-17T00:37:00Z
+**User Input**: "approve"
+**AI Response**: "Application Design approved. Units Generation skipped per execution-plan-birthday-email.md (stays within existing auth-api unit). Proceeding directly to CONSTRUCTION PHASE — Functional Design (unit: auth-api)."
+**Context**: Application Design stage complete for this increment, INCEPTION phase complete for this increment. Moving to CONSTRUCTION phase.
+
+---
+
+## Functional Design — Birthday Wish Email — Plan Created
+**Timestamp**: 2026-08-17T00:40:00Z
+**AI Response**: "Created auth-api-functional-design-plan-birthday-email.md with 3 questions: (1) leap-day (Feb 29) birthday handling in non-leap years, (2) idempotency window (same-calendar-year vs same-day-only), (3) date_of_birth plausibility validation bounds."
+**Context**: Functional Design stage (unit: auth-api, new increment), CONSTRUCTION phase. Gate: awaiting answers before generating domain-entities.md/business-rules.md/business-logic-model.md additions.
+
+---
+
+## Functional Design — Birthday Wish Email — Answers Received & Generated
+**Timestamp**: 2026-08-17T00:48:00Z
+**User Input**: "done" — auth-api-functional-design-plan-birthday-email.md answered: Q1=C (skip leap-day birthdays entirely in non-leap years, no shift to Feb 28/Mar 1), Q2=A (idempotency is per calendar year, not per exact day), Q3=A (date_of_birth must not be future, no more than 120 years in the past)
+**AI Response**: "No contradictions detected. Generated BR-17..BR-22 in business-rules.md (date_of_birth validation, leap-day matching rule, exclusions, idempotency window, run failure isolation, fixed template), extended domain-entities.md (User.date_of_birth, User.last_birthday_email_sent_at), and added Workflow 8 (extended profile update) + Workflow 9 (daily run) to business-logic-model.md."
+**Context**: Functional Design stage (unit: auth-api, new increment), CONSTRUCTION phase. Presenting completion message and awaiting approval.
+
+---
+
+## Functional Design — Birthday Wish Email — Approved
+**Timestamp**: 2026-08-17T00:50:00Z
+**User Input**: "continue"
+**AI Response**: "Functional Design approved. Proceeding to NFR Requirements (unit: auth-api)."
+**Context**: Functional Design stage complete for this increment, CONSTRUCTION phase. Moving to NFR Requirements.
+
+---
+
+## NFR Requirements — Birthday Wish Email — Plan Created
+**Timestamp**: 2026-08-17T00:55:00Z
+**AI Response**: "Created auth-api-nfr-requirements-plan-birthday-email.md with 3 questions: (1) SMTP client library (aiosmtplib vs smtplib+threadpool), (2) scheduler library (APScheduler vs custom asyncio loop), (3) behavior when SMTP config is missing (fail-fast vs per-send failure vs DEV-MODE fallback). Noted zoneinfo (stdlib, Python 3.12 already committed) needs no question, and Performance/Scalability/Availability are inherited as N/A from the project-wide NFR decision."
+**Context**: NFR Requirements stage (unit: auth-api, new increment), CONSTRUCTION phase. Gate: awaiting answers before generating nfr-requirements.md/tech-stack-decisions.md additions.
+
+---
+
+## NFR Requirements — Birthday Wish Email — Ambiguity Detected
+**Timestamp**: 2026-08-17T00:57:00Z
+**User Input**: "done" — Q1=A (aiosmtplib), Q2=A (APScheduler), Q3=A (fail fast, worded ambiguously as "scheduler (or the whole app)")
+**AI Response**: "Q1 and Q2 accepted without ambiguity. Q3's option A was self-ambiguous (my own question wording conflated two different failure scopes). Created auth-api-nfr-requirements-clarification-birthday-email.md with 1 clarification question distinguishing scheduler-only fail-fast vs whole-app fail-fast. Not proceeding to artifact generation until resolved."
+**Context**: NFR Requirements stage (unit: auth-api, new increment), CONSTRUCTION phase. Gate: awaiting clarification answer.
+
+---
+
+## NFR Requirements — Birthday Wish Email — Clarification Resolved & Generated
+**Timestamp**: 2026-08-17T01:00:00Z
+**User Input**: "done" — clarification Q1=B (whole app fails fast at startup if SMTP config incomplete, treating SMTP as a hard dependency like the DB connection)
+**AI Response**: "Ambiguity resolved. Generated tech-stack-decisions.md additions (aiosmtplib, APScheduler, zoneinfo, fail-fast SMTP validation) and nfr-requirements.md additions (Security, Performance, Scalability, Availability, Reliability, Maintainability, Usability sections) for this increment."
+**Context**: NFR Requirements stage (unit: auth-api, new increment), CONSTRUCTION phase. Presenting completion message and awaiting approval.
+
+---
+
+## NFR Requirements — Birthday Wish Email — Approved
+**Timestamp**: 2026-08-17T01:02:00Z
+**User Input**: "continue"
+**AI Response**: "NFR Requirements approved. Proceeding to NFR Design (unit: auth-api)."
+**Context**: NFR Requirements stage complete for this increment, CONSTRUCTION phase. Moving to NFR Design.
+
+---
+
+## NFR Design — Birthday Wish Email — Plan Created
+**Timestamp**: 2026-08-17T01:05:00Z
+**AI Response**: "Created auth-api-nfr-design-plan-birthday-email.md with 4 questions: (1) APScheduler misfire/catch-up behavior, (2) whether to add a DB index on date_of_birth, (3) per-run job correlation ID for logging, (4) SMTP connection reuse vs per-email connections. Noted the original logical-components.md's 'no background job runner' line is now stale and will be superseded."
+**Context**: NFR Design stage (unit: auth-api, new increment), CONSTRUCTION phase. Gate: awaiting answers before generating nfr-design-patterns.md/logical-components.md additions.
+
+---
+
+## NFR Design — Birthday Wish Email — Answers Received & Generated
+**Timestamp**: 2026-08-17T01:10:00Z
+**User Input**: "done" — auth-api-nfr-design-plan-birthday-email.md answered: Q1=A (best-effort same-day misfire catch-up via misfire_grace_time), Q2=A (add B-tree index on date_of_birth), Q3=A (job_run_id correlation logging), Q4=A (reuse one SMTP connection per run)
+**AI Response**: "No contradictions detected. Generated nfr-design-patterns.md additions (Resilience/Performance/Security patterns, including reconnect-on-failure to preserve BR-21 isolation under connection reuse) and logical-components.md additions (BirthdayScheduler config, EmailSender SMTP config, job-run correlation logging, DB index decision). Marked the original 'no background job runner' line as superseded."
+**Context**: NFR Design stage (unit: auth-api, new increment), CONSTRUCTION phase. Presenting completion message and awaiting approval.
+
+---
+
+## NFR Design — Birthday Wish Email — Approved
+**Timestamp**: 2026-08-17T01:12:00Z
+**User Input**: "continue"
+**AI Response**: "NFR Design approved. Infrastructure Design skipped per execution-plan-birthday-email.md (local-dev only, consistent with NFR-4). Proceeding to Code Generation (unit: auth-api)."
+**Context**: NFR Design stage complete for this increment, CONSTRUCTION phase. Moving to Code Generation.
+
+---
+
+## Code Generation — Birthday Wish Email — Plan Created (Part 1 Planning)
+**Timestamp**: 2026-08-17T01:18:00Z
+**AI Response**: "Created auth-api-code-generation-plan-birthday-email.md with 11 numbered steps (28 sub-steps): data model + migration, config (fail-fast SMTP settings), repository layer, EmailSender, BirthdayEmailJob, BirthdayScheduler, main.py lifespan wiring, self-service profile API extension, business-logic unit tests, API integration tests, documentation. Inspected existing app/config.py (module-level get_settings() call in db.py already provides the fail-fast-at-import mechanism), pyproject.toml, and alembic/versions/ to ground exact file paths and conventions. Presenting plan for approval."
+**Context**: Code Generation stage (unit: auth-api, new increment) — Part 1 Planning, CONSTRUCTION phase. Gate: awaiting plan approval before Part 2 Generation.
+
+---
+
+## Code Generation — Birthday Wish Email — Jira Sync
+**Timestamp**: 2026-08-17T01:25:00Z
+**User Input**: "yes create task in jira existing board"
+**AI Response**: "Created Epic SCRUM-46 'Birthday Wish Email' on the existing SCRUM board (project ixora-ai-agent), and 11 Tasks SCRUM-47..SCRUM-57 (one per top-level plan step, sub-steps embedded as an in-description checklist), all linked as children of SCRUM-46. Recorded task links back into auth-api-code-generation-plan-birthday-email.md next to each step. All created in 'To Do' status."
+**Context**: Code Generation stage (unit: auth-api, new increment) — Part 1 Planning, CONSTRUCTION phase. Plan approved (implicitly, via Jira-sync request) — proceeding to Part 2 Generation, Step 1.
+
+---
+
+## Code Generation — Birthday Wish Email — Plan Approved
+**Timestamp**: 2026-08-17T01:27:00Z
+**User Input**: "go ahead"
+**AI Response**: "Explicit approval received for auth-api-code-generation-plan-birthday-email.md. Beginning Part 2 Generation, Step 1."
+**Context**: Code Generation stage (unit: auth-api, new increment) — Part 2 Generation begins, CONSTRUCTION phase.
+
+---
+
+## Code Generation — Birthday Wish Email — Complete (Part 2 Generation)
+**Timestamp**: 2026-08-17T02:10:00Z
+**AI Response**: "Executed all 11 plan steps: User model + migration (date_of_birth, last_birthday_email_sent_at, index), fail-fast SMTP config, UserRepository extensions (get_birthday_matches, mark_birthday_email_sent), EmailSender (aiosmtplib, reconnect-on-failure), BirthdayEmailJob (Workflow 9, job_run_id correlation logging via request_id_var reuse), BirthdayScheduler (APScheduler cron + misfire grace), main.py lifespan wiring, self-service date_of_birth on PATCH/GET /users/me with BR-17 validation, 17 new unit/integration tests (all passing), documentation summary. All 11 Jira tasks (SCRUM-47..SCRUM-57) transitioned To Do -> In Progress -> Done as each step completed. Ran full test suite: 81/82 passing; 1 pre-existing failure in test_reset_password.py confirmed unrelated via git diff (belongs to separately in-progress SCRUM-37 work, untouched by this increment). Also required stamping+upgrading the local test DB's Alembic revision since it had drifted to base."
+**Context**: Code Generation stage (unit: auth-api, new increment) — Part 2 Generation complete, CONSTRUCTION phase. Presenting completion message and awaiting approval.
+
+---
+
+## Code Generation — Birthday Wish Email — Approved
+**Timestamp**: 2026-08-17T02:12:00Z
+**User Input**: "continue"
+**AI Response**: "Code Generation approved for the Birthday Wish Email increment. Checked project-wide state: the original auth-api Code Generation (SCRUM-16..44) is still marked IN PROGRESS at the top of aidlc-state.md, with most plan checkboxes unchecked (though git log shows several stories committed through SCRUM-37). Build and Test is documented project-wide as running once ALL code generation for the auth-api unit is complete, not per-increment. Proceeding to Build and Test now per user's explicit 'continue', but scoping it honestly to what's actually complete (Birthday Wish Email increment) rather than claiming the whole unit is build-and-test-ready."
+**Context**: Code Generation stage complete for this increment, CONSTRUCTION phase. Moving to Build and Test.
+
+---

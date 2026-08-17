@@ -1,0 +1,40 @@
+# Unit Test Execution
+
+**Scope note**: Covers the **Birthday Wish Email** increment's unit tests. The broader `auth-api` unit's original test suite (signup/signin/refresh/forgot-password/reset-password/deactivation) already exists in `tests/auth/` and `tests/users/` from the separately in-progress SCRUM-16..44 work and is exercised by the same commands below — this file will be expanded with that work's own instructions once it's marked complete.
+
+## Run Unit Tests
+
+### 1. Prerequisites
+A test database must exist and be reachable. `tests/conftest.py` defaults to:
+```
+postgresql+asyncpg://auth_api:changeme@localhost:5432/auth_api_test
+```
+override via `TEST_DATABASE_URL` if different. The test suite provisions its own schema via `SQLModel.metadata.create_all` per test run — but if the test database predates this increment's migration, it must first be brought up to date once:
+```bash
+DATABASE_URL="postgresql+asyncpg://auth_api:changeme@localhost:5432/auth_api_test" uv run alembic stamp c1f365c64807
+DATABASE_URL="postgresql+asyncpg://auth_api:changeme@localhost:5432/auth_api_test" uv run alembic upgrade head
+```
+(Only needed once per existing test database — a freshly created one doesn't need this.)
+
+### 2. Execute This Increment's Unit Tests
+```bash
+uv run pytest tests/auth/test_birthday_matching.py tests/auth/test_birthday_email_job.py tests/auth/test_email_sender.py -v
+```
+
+### 3. Execute the Full Suite
+```bash
+uv run pytest -q
+```
+
+### Review Test Results
+- **Expected (this increment)**: 17/17 new tests pass — 7 in `test_birthday_matching.py`, 5 in `test_birthday_email_job.py`, 5 in `test_email_sender.py`, plus 4 additional tests in `tests/users/test_self_service.py` for `date_of_birth`
+- **Full suite, as of this increment**: 81/82 passing. The 1 known failure, `tests/auth/test_reset_password.py::test_reset_password_success_updates_password_and_revokes_all_sessions`, is pre-existing and unrelated to this increment (confirmed via `git diff` — no reset-password/`revoke_all_for_user` code was touched here); it belongs to the separately in-progress SCRUM-37 work
+- **Test Report Location**: pytest's own stdout/stderr output; no separate coverage report is configured in this project
+
+### Fix Failing Tests
+If a birthday-email-related test fails:
+1. Re-run just that file with `-v` for detail
+2. Check whether it's a real regression in this increment's code (`app/auth/birthday_job.py`, `app/auth/email_sender.py`, `app/auth/repository.py`) vs. a test-database migration-state issue (see Prerequisites above)
+3. Fix and re-run until green
+
+If a pre-existing (non-birthday) test fails, that belongs to the other in-progress work stream — do not fix it as part of this increment's scope without confirming with the user first.

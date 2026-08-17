@@ -24,6 +24,14 @@ os.environ.setdefault("JWT_SECRET", "test-secret-not-for-production-use-only")
 os.environ.setdefault(
     "DATABASE_URL", "postgresql+asyncpg://auth_api:changeme@localhost:5432/auth_api_test"
 )
+# SMTP is a hard startup dependency (NFR Requirements Clarification Q1=B) —
+# tests never send real email (EmailSender is mocked/faked wherever exercised)
+# but Settings still requires these to be present for the app to import.
+os.environ.setdefault("SMTP_HOST", "localhost")
+os.environ.setdefault("SMTP_PORT", "25")
+os.environ.setdefault("SMTP_USERNAME", "test-smtp-user")
+os.environ.setdefault("SMTP_PASSWORD", "test-smtp-password")
+os.environ.setdefault("SMTP_FROM_ADDRESS", "noreply@example.com")
 
 from app.auth import models  # noqa: E402,F401  (registers tables with SQLModel.metadata)
 from app.db import get_session  # noqa: E402

@@ -64,3 +64,33 @@ Per Q2=A, this design uses a **single orchestration service** (`AuthService`) ra
 - **JWTUtils**: stateless token issuance/validation functions
 
 These are invoked directly by `AuthService` — they do not participate in orchestration and have no business-rule awareness.
+
+---
+
+## Feature Increment: Birthday Wish Email (added 2026-08-17)
+
+Per application-design-plan-birthday-email.md Q4=A, this increment follows the same **single orchestration service** precedent as `AuthService`: `BirthdayEmailJob` is the sole orchestrator, `EmailSender` is a non-orchestrating utility module (same relationship as `PasswordUtils`/`JWTUtils` to `AuthService`).
+
+## BirthdayEmailJob
+
+**Definition**: The sole orchestration component for the daily birthday-email run. Triggered by `BirthdayScheduler`, not by an HTTP route (FR-14 — no API surface).
+
+**Responsibilities**:
+- Own the run's business rules from `requirements.md` (FR-11 through FR-14)
+- Coordinate `UserRepository` (query + idempotency writes) and `EmailSender` (delivery)
+
+### Orchestration Pattern
+
+**Daily Run** (`BirthdayScheduler` cron trigger → `BirthdayEmailJob.run`):
+1. Resolve today's date in the `Asia/Dhaka` timezone
+2. `UserRepository.get_birthday_matches(month, day)` — active users with a matching birthday, already-sent-this-year users excluded at the query level
+3. For each matched user:
+   a. `EmailSender.send(user.email, subject, body)` (fixed template, FR-13)
+   b. On success: `UserRepository.mark_birthday_email_sent(user.id, today)` immediately (per-user, not batched)
+   c. On failure: log the failure (user id, not full email content) and continue to the next user — do not mark as sent
+4. Log a structured summary: matched count, sent count, failed count
+
+---
+
+## Non-Service Utility Module (addition)
+- **EmailSender**: stateless-ish SMTP delivery wrapper (holds only its SMTP client config) — invoked directly by `BirthdayEmailJob`, no orchestration or business-rule awareness of its own, same relationship pattern as `PasswordUtils`/`JWTUtils` to `AuthService`

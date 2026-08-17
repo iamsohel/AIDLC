@@ -114,6 +114,70 @@ The Property-Based Testing extension is enabled in **Partial** mode: only rules 
 ### NFR-Resiliency: Resiliency Baseline — **Disabled**
 The Resiliency Baseline extension was evaluated but explicitly declined by the user due to scope mismatch (this is a local-development-only project with no deployment pipeline). No RESILIENCY-* rules are enforced. This decision is recorded in `aidlc-docs/aidlc-state.md`.
 
+---
+
+## Feature Increment: Birthday Wish Email (added 2026-08-17)
+
+### Intent Analysis Summary
+
+- **User Request**: "using AIDLC send birthday wish email to those user whose birthday is today and send email at 12:00 am."
+- **Request Type**: New Feature (brownfield addition to the existing auth-api project)
+- **Scope Estimate**: Multiple components — `User` model change, new scheduled job, new email-delivery integration (none existed before)
+- **Complexity Estimate**: Moderate — no existing email-sending or scheduling infrastructure to build on
+- **Requirements Depth**: Standard
+
+### Functional Requirements
+
+#### FR-10: Birth Date on User
+- Add a new `date_of_birth` field (nullable `date`) to the existing `User` table
+- Optional — not required at signup, can be set/updated later (mechanism for setting it, e.g. a profile-update endpoint, is out of scope unless one already exists; if none exists, provide a minimal way to set it — see Code Generation planning)
+
+#### FR-11: Daily Birthday Email Job
+- A daily job runs once per day at **00:00 (Asia/Dhaka time)**
+- The job selects all users where `date_of_birth` month/day matches the current Asia/Dhaka calendar date, excluding soft-deleted users (`deleted_at` is set)
+- Each matching user receives a birthday email at their registered `email` address
+
+#### FR-12: Idempotency
+- Track whether a user has already been emailed for the current year's birthday (e.g. a `last_birthday_email_sent_at` timestamp/date on `User`, or an equivalent log)
+- A re-run of the job on the same day skips users already emailed that day
+- A failed send is **not** marked as sent, so it remains eligible if the job runs again later the same day; no automatic retry loop within a single run
+
+#### FR-13: Email Content
+- Fixed, simple template: e.g. subject `"Happy Birthday, {first_name}!"` with a short greeting body
+- No per-run configurability in this scope
+
+#### FR-14: No HTTP Surface
+- This feature has **no API endpoint** — it is purely an internal scheduled job with no external trigger and no additional authorization surface
+
+### Non-Functional Requirements
+
+#### NFR-6: Email Delivery (SMTP)
+- Real SMTP delivery (not DEV-MODE/log-only) via a configured mail server — e.g. `aiosmtplib` for the async FastAPI context
+- Configuration (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`, `SMTP_USE_TLS`) supplied via environment variables, never hardcoded (per SECURITY-01/SECURITY-12)
+- Actual mail-server credentials are an operational/deployment concern — this scope wires the config plumbing and integration, not a specific provider account
+
+#### NFR-7: Scheduling
+- In-process scheduler (e.g. **APScheduler** `AsyncIOScheduler`) started on FastAPI app startup (lifespan) and shut down cleanly on app shutdown
+- Cron-style trigger fixed to `hour=0, minute=0` in the **Asia/Dhaka** timezone (via `zoneinfo`), independent of the server's own local/UTC time
+
+#### NFR-8: Observability & Failure Handling
+- The job logs a structured summary per run: number of matching users, number sent successfully, number failed (with reason), consistent with existing structured/request-ID logging conventions
+- Individual send failures do not abort the run for other users
+- No PII (birth dates, email addresses) is logged in plaintext beyond what's already an accepted pattern in this codebase (e.g. user id preferred over email in logs where feasible)
+
+#### NFR-9: Testing
+- Unit tests for the birthday-matching query logic (date/month-day matching, exclusion of soft-deleted users, idempotency skip)
+- Unit/integration tests for the email-sending integration using a mocked/fake SMTP backend (no real network calls in tests)
+- A test covering the idempotency behavior (same-day re-run does not double-send)
+
+### Summary (Feature Increment)
+
+This increment adds a `date_of_birth` field to `User`, a daily APScheduler-driven job (00:00 Asia/Dhaka) that emails a fixed "Happy Birthday" template to users whose birthday matches today (excluding soft-deleted users), real SMTP-based delivery (replacing the log-only pattern used for password reset), and idempotency tracking so re-runs don't double-send. No new HTTP endpoints or authorization surface are introduced.
+
+---
+
 ## Summary
 
 This is a self-contained FastAPI authentication service (signup, signin, token refresh, logout, forgot-password, reset-password) backed by PostgreSQL, using bcrypt password hashing and JWT access/refresh tokens. It runs locally via uvicorn with no containerization. The Security Baseline extension is fully enforced given this is a credentials-handling system; Property-Based Testing is partially enforced for round-trip/invariant-heavy logic (hashing, JWT); the Resiliency Baseline was declined as out of scope for a local-dev project.
+
+**Feature Increment (2026-08-17)**: A daily Birthday Wish Email job was added — see "Feature Increment: Birthday Wish Email" above for FR-10..FR-14 and NFR-6..NFR-9.

@@ -13,11 +13,15 @@ from fastapi.responses import JSONResponse
 
 from app.auth.exceptions import (
     AuthError,
+    EmailAlreadyInUseError,
     EmailAlreadyRegisteredError,
+    ForbiddenError,
     InvalidCredentialsError,
     InvalidOrExpiredResetTokenError,
     InvalidOrExpiredTokenError,
     PasswordPolicyError,
+    UserAlreadyDeactivatedError,
+    UserNotFoundError,
 )
 from app.rate_limiter import AccountRateLimitExceeded
 
@@ -29,6 +33,10 @@ _STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
     InvalidCredentialsError: status.HTTP_401_UNAUTHORIZED,
     InvalidOrExpiredTokenError: status.HTTP_401_UNAUTHORIZED,
     InvalidOrExpiredResetTokenError: status.HTTP_400_BAD_REQUEST,
+    ForbiddenError: status.HTTP_403_FORBIDDEN,
+    EmailAlreadyInUseError: status.HTTP_409_CONFLICT,
+    UserNotFoundError: status.HTTP_404_NOT_FOUND,
+    UserAlreadyDeactivatedError: status.HTTP_409_CONFLICT,
 }
 
 _GENERIC_MESSAGE_BY_EXCEPTION: dict[type[Exception], str] = {
@@ -37,6 +45,10 @@ _GENERIC_MESSAGE_BY_EXCEPTION: dict[type[Exception], str] = {
     InvalidCredentialsError: "Invalid credentials.",
     InvalidOrExpiredTokenError: "Authentication required.",
     InvalidOrExpiredResetTokenError: "Invalid or expired reset request.",
+    ForbiddenError: "You do not have permission to perform this action.",
+    EmailAlreadyInUseError: "This email is already registered.",
+    UserNotFoundError: "User not found.",
+    UserAlreadyDeactivatedError: "This user is already deactivated.",
 }
 
 

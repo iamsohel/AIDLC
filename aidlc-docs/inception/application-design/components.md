@@ -131,3 +131,58 @@
 - Fail closed on unexpected errors (generic 500 response)
 
 **Interface**: FastAPI exception handler functions, registered in `main.py`
+
+---
+
+## Feature Increment: Birthday Wish Email (added 2026-08-17)
+
+Per application-design-plan-birthday-email.md: Q1=B (new components live inside the existing `app/auth` package, not a new top-level package), Q2=A (`date_of_birth` settable via the existing self-service profile update path), Q3=A (general-purpose email sender), Q4=A (single-orchestrator job, mirroring `AuthService`).
+
+### 12. EmailSender
+**Purpose**: General-purpose utility for sending transactional email over SMTP. Not birthday-specific (per Q3=A) — any future feature (e.g. upgrading the DEV-MODE password-reset logging to a real email) can reuse it without redesign.
+
+**Responsibilities**:
+- Send an email given recipient address, subject, and body over SMTP, using configured credentials (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`, `SMTP_USE_TLS`) supplied via `app/config.py` (env vars, never hardcoded — SECURITY-01/12)
+- Raise a typed delivery-failure exception so callers can log/handle per-recipient failures without crashing a batch run
+- Async interface (tech stack for the underlying SMTP client, e.g. `aiosmtplib`, finalized in NFR Requirements)
+
+**Interface**: Plain Python class, instantiated with SMTP config; async `send(to: str, subject: str, body: str) -> None` method
+
+---
+
+### 13. BirthdayEmailJob
+**Purpose**: Sole orchestration component for the daily birthday-email run (per Q4=A single-orchestrator decision, mirroring `AuthService`'s existing pattern in this project).
+
+**Responsibilities**:
+- Determine "today" in the Asia/Dhaka timezone (NFR-7)
+- Query `UserRepository` for users whose `date_of_birth` month/day matches today, excluding soft-deleted users (`deleted_at` set) and users already emailed for this year's birthday (idempotency, FR-12)
+- Call `EmailSender.send` for each matching user using the fixed template (FR-13)
+- On a successful send, immediately record `last_birthday_email_sent_at` via `UserRepository` for that user (per-user, not batched at the end — so partial run failures don't lose idempotency progress already made)
+- On a per-user send failure: log it and continue with the next user (does not abort the run, NFR-8); does **not** mark that user as sent, so a same-day re-run can retry them
+- Log a structured run summary (matched / sent / failed counts) at the end of the run (NFR-8)
+
+**Interface**: Plain Python class with an async `run() -> BirthdayJobRunSummary` method, invoked by the scheduler trigger; constructor takes `UserRepository` and `EmailSender`
+
+---
+
+### 14. BirthdayScheduler (wiring)
+**Purpose**: Thin library-backed component that owns the APScheduler instance and its lifecycle — the scheduling equivalent of how `RateLimiter` wires `slowapi` into the app today.
+
+**Responsibilities**:
+- Configure an `AsyncIOScheduler` with a cron trigger fixed to `hour=0, minute=0` in the `Asia/Dhaka` timezone (NFR-7), calling `BirthdayEmailJob.run()`
+- Start the scheduler during FastAPI startup (`lifespan`) and shut it down cleanly on app shutdown — `app/main.py` currently has no `lifespan` handler; this increment adds one
+
+**Interface**: Module-level `start()`/`shutdown()` functions (or a small class), called from `app/main.py`'s new `lifespan` context manager
+
+---
+
+### Modified: UserRepository (existing component, extended)
+**Added Responsibilities**:
+- Query users by birthday month/day, excluding soft-deleted users and users already emailed this year (new method, supports `BirthdayEmailJob`)
+- Update a user's `last_birthday_email_sent_at` (new method)
+- Accept `date_of_birth` as an additional field in the existing `update_profile` method (Q2=A)
+
+### Modified: UserService / UserUpdateRequest / UserProfile (existing `app/users` components, extended)
+**Added Responsibilities**:
+- `UserUpdateRequest` gains an optional `date_of_birth` field; `UserProfile` (and `AdminUserView`) expose it in responses
+- `UserService.update_own_profile` (and `update_user`, for admin) pass `date_of_birth` through to `UserRepository.update_profile` — no new business rule beyond basic type validation (a plausible past date), consistent with how `first_name`/`last_name`/`email` are already handled

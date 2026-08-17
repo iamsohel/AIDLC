@@ -30,6 +30,13 @@ class Settings:
     forgot_password_rate_limit_per_account: str
     signup_rate_limit_per_ip: str
     dev_mode: bool
+    smtp_host: str
+    smtp_port: int
+    smtp_username: str
+    smtp_password: str
+    smtp_from_address: str
+    smtp_use_tls: bool
+    birthday_job_misfire_grace_seconds: int
 
 
 @lru_cache
@@ -47,4 +54,16 @@ def get_settings() -> Settings:
         ),
         signup_rate_limit_per_ip=os.environ.get("SIGNUP_RATE_LIMIT_PER_IP", "5/hour"),
         dev_mode=os.environ.get("DEV_MODE", "false").lower() == "true",
+        # SMTP is a hard startup dependency (NFR Requirements Clarification
+        # Q1=B) — the app refuses to start if any of these are missing,
+        # same tier as DATABASE_URL/JWT_SECRET above.
+        smtp_host=_require("SMTP_HOST"),
+        smtp_port=int(_require("SMTP_PORT")),
+        smtp_username=_require("SMTP_USERNAME"),
+        smtp_password=_require("SMTP_PASSWORD"),
+        smtp_from_address=_require("SMTP_FROM_ADDRESS"),
+        smtp_use_tls=os.environ.get("SMTP_USE_TLS", "true").lower() == "true",
+        birthday_job_misfire_grace_seconds=int(
+            os.environ.get("BIRTHDAY_JOB_MISFIRE_GRACE_SECONDS", str(23 * 3600))
+        ),
     )

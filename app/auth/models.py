@@ -10,7 +10,7 @@ is a naive TIMESTAMP, which raises on tz-aware input.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime
@@ -32,6 +32,10 @@ class User(SQLModel, table=True):
     first_name: str = Field(nullable=False, max_length=100)
     last_name: str = Field(nullable=False, max_length=100)
     password_hash: str = Field(nullable=False)
+    is_admin: bool = Field(default=False, nullable=False)
+    deleted_at: datetime | None = Field(default=None, nullable=True, sa_type=_TZ_COLUMN)
+    date_of_birth: date | None = Field(default=None, nullable=True, index=True)
+    last_birthday_email_sent_at: date | None = Field(default=None, nullable=True)
     created_at: datetime = Field(default_factory=_utcnow, nullable=False, sa_type=_TZ_COLUMN)
     updated_at: datetime = Field(default_factory=_utcnow, nullable=False, sa_type=_TZ_COLUMN)
 

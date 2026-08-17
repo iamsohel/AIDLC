@@ -53,3 +53,16 @@ User (1) ──── (0..N) RefreshToken
 - A `User` may have multiple outstanding `RefreshToken` rows (one per active session/device)
 - A `User` may accumulate multiple `PasswordResetToken` rows over time (old ones simply expire/become used; no cleanup logic required in this scope)
 - Deleting a `User` is out of scope (no delete-account story exists) — no cascade-delete behavior needs to be designed
+
+---
+
+## Feature Increment: Birthday Wish Email (added 2026-08-17)
+
+### User (extended)
+
+| Field | Type | Constraints |
+|---|---|---|
+| `date_of_birth` | Date (nullable) | Optional — settable via `PATCH /users/me` (FR-10). Must not be in the future, and no more than 120 years in the past (BR-17). `NULL` means the user never receives a birthday email. |
+| `last_birthday_email_sent_at` | Date (nullable) | Set to the Asia/Dhaka send-date immediately after a successful birthday email send (FR-12). `NULL` or a prior calendar year means the user is eligible for this year's send. |
+
+**Note**: `date_of_birth` and `last_birthday_email_sent_at` are plain business-date fields (no time component, no timezone) — the daily job resolves "today" once, in Asia/Dhaka, and compares against these dates as calendar dates.

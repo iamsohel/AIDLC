@@ -38,5 +38,31 @@ These are cross-cutting infrastructure components introduced to satisfy NFR requ
 ## Explicitly Not Introduced
 - No health-check endpoint (Q2=B)
 - No cache layer (no NFR justifies one)
-- No message queue / background job runner (no async-processing requirement exists)
-- No circuit breaker / retry library (Resiliency Baseline disabled)
+- ~~No message queue / background job runner (no async-processing requirement exists)~~ — **superseded by the Birthday Wish Email increment (2026-08-17)**, which introduces an in-process scheduler; see below. Still no message queue (no cross-process/distributed need).
+- No circuit breaker / retry library (Resiliency Baseline disabled) — the Birthday Wish Email increment's reconnect-on-failure (below) is a narrow, feature-local exception, not a general retry framework
+
+---
+
+## Feature Increment: Birthday Wish Email (added 2026-08-17)
+
+## 7. BirthdayScheduler Configuration
+**Purpose**: In-process `APScheduler` `AsyncIOScheduler` instance, the codebase's first background job runner.
+**Configuration**: Cron trigger `hour=0, minute=0`, timezone `Asia/Dhaka` (via stdlib `zoneinfo`); `misfire_grace_time` set so a missed exact-midnight fire still runs later the same calendar day (Q1=A), but not across a day boundary.
+**Location**: `app/auth/scheduler.py`, started/stopped via a new `lifespan` context manager in `main.py`
+
+## 8. EmailSender SMTP Client Configuration
+**Purpose**: `aiosmtplib`-based client, connection-per-run (Q4=A).
+**Configuration**: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`, `SMTP_USE_TLS` from env vars, validated at app startup (fail-fast, NFR Requirements Clarification Q1=B); one connection opened at the start of `BirthdayEmailJob.run()`, reused per send, with a single reconnect attempt on a mid-run connection failure
+**Location**: `app/auth/email_sender.py`
+
+## 9. Job-Run Correlation Logging
+**Purpose**: `job_run_id` (UUID4) generated once per `BirthdayEmailJob.run()` invocation, bound into the logging context for the duration of that run (Q3=A) — the scheduler-triggered equivalent of the existing Request-ID Middleware pattern.
+**Location**: `app/auth/birthday_job.py`, reusing the logging-filter mechanism already configured in `config.py`
+
+## 10. Database Index Decision (no new index)
+Per Q2=B, no index is added on `date_of_birth` — the birthday-matching query relies on a full scan of the `user` table, consistent with this project's local-dev/demo scale and its existing no-formal-throughput-target stance.
+
+## Explicitly Not Introduced (increment-specific)
+- No index on `date_of_birth` (Q2=B)
+- No cross-run/cross-day backfill for missed scheduler fires (Q1=A covers only same-day catch-up)
+- No general-purpose retry/circuit-breaker library — only the narrow, single-reconnect-attempt behavior in `EmailSender`

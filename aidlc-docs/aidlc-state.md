@@ -59,3 +59,26 @@
 - **Current Stage**: Code Generation (unit: auth-api)
 - **Next Stage**: Build and Test
 - **Status**: In progress — see `aidlc-docs/construction/plans/auth-api-code-generation-plan.md`
+
+---
+
+## Feature Increment: Birthday Wish Email (started 2026-08-17)
+
+**Type**: New Feature, brownfield addition to the `auth-api` unit (no new unit created — see Units Generation assessment at Workflow Planning)
+
+### Increment Stage Progress
+- [x] Requirements Analysis — Complete (requirement-verification-questions.md answered, requirements.md updated with FR-10..FR-14 / NFR-6..NFR-9; approved 2026-08-17T00:15:00Z)
+- [x] User Stories — SKIPPED (internal scheduled job, no UI, single behavior, no multiple personas — no objection at approval)
+- [x] Workflow Planning — Complete (execution-plan-birthday-email.md created; awaiting approval)
+- [x] Application Design — Complete (components.md, component-methods.md, services.md, component-dependency.md, application-design.md updated; approved 2026-08-17T00:37:00Z)
+- [x] Units Generation — SKIPPED (stays within existing auth-api unit)
+- [x] Functional Design (unit: auth-api) — Complete (domain-entities.md, business-rules.md BR-17..BR-22, business-logic-model.md Workflows 8-9 updated; approved 2026-08-17T00:50:00Z)
+- [x] NFR Requirements (unit: auth-api) — Complete (tech-stack-decisions.md: aiosmtplib, APScheduler, zoneinfo, fail-fast SMTP validation; nfr-requirements.md updated; approved 2026-08-17T01:02:00Z)
+- [x] NFR Design (unit: auth-api) — Complete (nfr-design-patterns.md and logical-components.md updated: misfire catch-up, date_of_birth index, job_run_id correlation logging, SMTP connection reuse with reconnect; approved 2026-08-17T01:12:00Z)
+- [x] Infrastructure Design (unit: auth-api) — SKIPPED (local-dev only, consistent with NFR-4)
+- [x] Code Generation (unit: auth-api) — Complete (11/11 plan steps; Jira Epic SCRUM-46, Tasks SCRUM-47..SCRUM-57 all Done; see `aidlc-docs/construction/auth-api/code/birthday-email-summary.md`; awaiting approval)
+- [ ] Build and Test — Not started (shared with the in-progress auth-api SCRUM-16..44 work; runs once all code generation for the unit is complete)
+
+### Current Status (Increment)
+- **Current Stage**: Code Generation (unit: auth-api) — awaiting explicit approval
+- **Next Stage**: Build and Test (shared with SCRUM-16..44)

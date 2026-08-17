@@ -106,6 +106,9 @@ class AuthService:
         if not await verify_password(password, user.password_hash):
             raise InvalidCredentialsError("Invalid email or password")
 
+        if user.deleted_at is not None:
+            raise InvalidCredentialsError("Invalid email or password")
+
         access_token = create_access_token(user.id)
         refresh_token, jti = create_refresh_token(user.id)
 
@@ -127,6 +130,10 @@ class AuthService:
             or existing.revoked_at is not None
             or _ensure_aware_utc(existing.expires_at) <= now
         ):
+            raise InvalidOrExpiredTokenError("Refresh token is invalid, expired, or revoked")
+
+        user = await self._users.get_by_id(claims.sub)
+        if user is None or user.deleted_at is not None:
             raise InvalidOrExpiredTokenError("Refresh token is invalid, expired, or revoked")
 
         await self._refresh_tokens.revoke(claims.jti)

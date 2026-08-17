@@ -36,3 +36,20 @@
 - `hypothesis`
 
 All versions to be pinned exactly in `uv.lock` at Code Generation time (SECURITY-10).
+
+---
+
+## Feature Increment: Birthday Wish Email (added 2026-08-17)
+
+| Concern | Decision | Rationale |
+|---|---|---|
+| **SMTP client** | `aiosmtplib` | Q1=A — native async SMTP client, fits the project's fully-async architecture directly; no threadpool offload needed (unlike bcrypt) |
+| **Scheduler** | `APScheduler` (`AsyncIOScheduler`, cron trigger) | Q2=A — mature, widely used, handles timezone-aware cron scheduling (Asia/Dhaka, `hour=0, minute=0`) natively without custom loop/sleep logic |
+| **Timezone resolution** | stdlib `zoneinfo` | Already available (Python 3.12 committed in original tech-stack-decisions.md) — no new dependency |
+| **SMTP config validation** | Fail-fast at app startup if `SMTP_HOST`/`SMTP_PORT`/`SMTP_USERNAME`/`SMTP_PASSWORD`/`SMTP_FROM_ADDRESS` are incomplete | Clarification Q1=B — SMTP is treated as a hard required dependency, same tier as the DB connection string; the app will not start in an environment missing SMTP config, rather than silently degrading |
+
+### Dependency List Additions (for `pyproject.toml`)
+- `aiosmtplib`
+- `apscheduler`
+
+All versions to be pinned exactly in `uv.lock` at Code Generation time (SECURITY-10), consistent with the rest of the project.

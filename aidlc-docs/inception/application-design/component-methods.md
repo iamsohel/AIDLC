@@ -96,3 +96,36 @@
 |---|---|---|
 | `handle_auth_exception` | `async def handle_auth_exception(request: Request, exc: AuthError) -> JSONResponse` | Map domain exceptions to generic HTTP error responses |
 | `handle_unexpected_exception` | `async def handle_unexpected_exception(request: Request, exc: Exception) -> JSONResponse` | Fail-closed handler for unanticipated errors (SECURITY-15) |
+
+---
+
+## Feature Increment: Birthday Wish Email (added 2026-08-17)
+
+## EmailSender
+| Method | Signature | Purpose |
+|---|---|---|
+| `send` | `async def send(to: str, subject: str, body: str) -> None` | Send an email over SMTP using configured credentials; raises a typed delivery-failure exception on error |
+
+---
+
+## BirthdayEmailJob
+| Method | Signature | Purpose |
+|---|---|---|
+| `run` | `async def run() -> BirthdayJobRunSummary` | Find today's (Asia/Dhaka) matching, not-yet-emailed users, send each a birthday email, record idempotency per success, return a summary (matched/sent/failed counts) |
+
+---
+
+## BirthdayScheduler
+| Method | Signature | Purpose |
+|---|---|---|
+| `start` | `def start(app: FastAPI) -> None` | Create and start the `AsyncIOScheduler` with the `hour=0, minute=0` Asia/Dhaka cron trigger calling `BirthdayEmailJob.run` |
+| `shutdown` | `def shutdown() -> None` | Stop the scheduler cleanly on app shutdown |
+
+---
+
+## UserRepository (additions)
+| Method | Signature | Purpose |
+|---|---|---|
+| `get_birthday_matches` | `async def get_birthday_matches(month: int, day: int) -> list[User]` | Active (non-deleted) users whose `date_of_birth` month/day matches, excluding users already emailed this year |
+| `mark_birthday_email_sent` | `async def mark_birthday_email_sent(user_id: UUID, sent_at: date) -> None` | Persist `last_birthday_email_sent_at` for idempotency |
+| `update_profile` *(modified)* | `async def update_profile(user_id: UUID, first_name: str \| None, last_name: str \| None, email: str \| None, date_of_birth: date \| None) -> None` | Now also accepts `date_of_birth` (Q2=A) |

@@ -43,3 +43,35 @@ N/A — this is a backend REST API with no UI; usability is expressed only as cl
 - PBT-03 (invariant): password hashing never returns plaintext; `passlib` verify is consistent for any generated valid password
 - PBT-07 (generator quality): Hypothesis strategies built for emails, passwords, and token payloads — not raw primitives
 - PBT-08 (shrinking/reproducibility): Hypothesis's built-in shrinking enabled by default; failure seeds logged
+
+---
+
+## Feature Increment: Birthday Wish Email (added 2026-08-17)
+
+### Security
+- SMTP credentials (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`, `SMTP_USE_TLS`) supplied via environment variables only, never hardcoded (SECURITY-01/12), same pattern as the DB connection string and JWT secret
+- No PII (birth dates, full email addresses) logged in the run-summary or failure logs beyond user id (NFR-8, BR-21) — consistent with SECURITY-03
+- `date_of_birth` is a self-service-editable field like `first_name`/`last_name`/`email` — no new authorization surface, existing `CurrentUserDependency`-gated `PATCH /users/me` already applies (SECURITY-08)
+
+### Performance
+- No formal throughput/latency target for the daily run (inherits the project-wide N/A — local-dev/demo scope); correctness (every eligible user emailed exactly once per year) matters more than run duration at this scale
+- Emails are sent sequentially per matched user within a single run (per Workflow 9) — acceptable given local-dev scope; not designed for high user-count batch throughput
+
+### Scalability
+N/A — inherits the project-wide decision (single local process, no horizontal scaling). Not revisited unless the project's deployment scope changes.
+
+### Availability
+- **SMTP is a hard startup dependency** (Clarification Q1=B): if SMTP configuration is incomplete, the FastAPI app fails to start entirely — this is a deliberate fail-fast choice so a misconfigured environment is caught immediately rather than silently degrading the birthday-email feature while everything else appears to work
+- If SMTP is configured but the mail server is unreachable at run time, that's a per-user send failure (BR-21) — the app itself keeps running; only that day's affected sends are skipped and become eligible again next run
+
+### Reliability
+- Per-user failure isolation (BR-21): one user's SMTP failure never aborts the run or affects other users
+- Idempotency (BR-20) is DB-transaction-safe: `mark_birthday_email_sent` is committed immediately after each successful send (not batched at the end), so a mid-run crash only re-processes users not yet marked sent, never double-sends already-marked ones
+- The scheduler (`APScheduler AsyncIOScheduler`) runs in-process; if the app restarts near midnight and misses the exact trigger, the next scheduler start still has the job registered for the following day's `hour=0, minute=0` trigger — a missed exact-midnight fire is not separately compensated for in this scope (no catch-up/backfill logic)
+
+### Maintainability
+- `EmailSender` is a reusable, general-purpose component (Application Design Q3=A) — future features needing email delivery (e.g. upgrading password-reset from DEV-MODE logging) can depend on it directly
+- Test coverage per Requirements NFR-9: unit tests for birthday-matching/exclusion/idempotency logic (BR-18..BR-20, including the leap-day case), and email-sending tests using a mocked/fake SMTP backend (no real network calls in the test suite)
+
+### Usability
+N/A — no UI; the only user-visible surface is the email content itself (BR-22) and the (already-existing-pattern) `date_of_birth` field in the `PATCH /users/me` / `GET /users/me` JSON contracts

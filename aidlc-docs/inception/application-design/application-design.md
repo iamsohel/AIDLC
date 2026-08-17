@@ -76,3 +76,57 @@ See `component-dependency.md` for the full matrix and data-flow diagrams. Key po
 - Exact rate-limit thresholds/windows
 - Exact SQLAlchemy model field types/constraints/indexes
 - Test data generators for property-based tests (PBT-07)
+
+---
+
+## Feature Increment: Birthday Wish Email (added 2026-08-17)
+
+### Design Decisions (from application-design-plan-birthday-email.md)
+| # | Decision | Choice |
+|---|---|---|
+| 1 | Component placement | Inside the existing `app/auth` package (no new top-level package) |
+| 2 | `date_of_birth` settability | Via the existing self-service `PATCH /users/me` profile-update path |
+| 3 | Email sender scope | General-purpose `EmailSender` utility, not birthday-specific |
+| 4 | Job/query structure | Single `BirthdayEmailJob` orchestrator (matches `AuthService` precedent), no separate query service |
+
+### Directory Structure Additions
+```
+app/
+└── auth/
+    ├── email_sender.py     # EmailSender — general-purpose SMTP delivery
+    ├── birthday_job.py      # BirthdayEmailJob — daily orchestration
+    └── scheduler.py           # BirthdayScheduler — APScheduler wiring (start/shutdown)
+```
+`app/main.py` gains a `lifespan` context manager (none exists today) that calls `BirthdayScheduler.start`/`shutdown`. `app/users/schemas.py` (`UserUpdateRequest`, `UserProfile`, `AdminUserView`) and `app/users/service.py` (`update_own_profile`, `update_user`) gain `date_of_birth` support, passed through to the existing `UserRepository.update_profile`.
+
+### Components Summary (additions)
+See `components.md` for full detail. 3 new components, 2 existing components extended:
+12. **EmailSender** — general-purpose SMTP delivery utility (new)
+13. **BirthdayEmailJob** — sole orchestrator for the daily run (new)
+14. **BirthdayScheduler** — APScheduler wiring/lifecycle (new)
+- **UserRepository** *(extended)* — birthday-match query + idempotency write + `date_of_birth` in `update_profile`
+- **UserService**/`app/users` schemas *(extended)* — `date_of_birth` passthrough in self-service profile update
+
+### Services Summary (additions)
+See `services.md` for full detail. One new orchestrator (`BirthdayEmailJob`), triggered by `BirthdayScheduler` rather than an HTTP route — the first component in the codebase with no HTTP entrypoint (FR-14).
+
+### Component Dependencies Summary (additions)
+See `component-dependency.md` for the full matrix and data-flow diagram. Key points:
+- `BirthdayScheduler → BirthdayEmailJob → (UserRepository + EmailSender)` is the new call chain, fully in-process like the existing `AuthRouter → AuthService` chain
+- No new network/service boundaries — `EmailSender` is the only component making an external call (to an SMTP server) outside of Postgres
+
+### Traceability to Requirements (additions)
+| Component/Service Flow | Functional/Non-Functional Requirement(s) |
+|---|---|
+| BirthdayEmailJob.run | FR-11, FR-12, FR-13, FR-14 |
+| UserRepository.get_birthday_matches / mark_birthday_email_sent | FR-11, FR-12 |
+| EmailSender | NFR-6 |
+| BirthdayScheduler | NFR-7 |
+| Structured run-summary logging in BirthdayEmailJob | NFR-8 |
+| UserRepository.update_profile (date_of_birth) / UserService (app/users) | FR-10 |
+
+### Deferred to Functional Design (Construction Phase) — additions
+- Exact `date_of_birth`/`last_birthday_email_sent_at` column types/constraints and the Alembic migration
+- Exact email template text (subject/body wording)
+- Exact structured-log field names/shape for the run summary
+- Exact SMTP/APScheduler library choices and config keys (finalized in NFR Requirements)

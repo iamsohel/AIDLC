@@ -1,189 +1,115 @@
-# Requirements Clarification Questions — Authentication REST API (FastAPI)
+# Requirements Clarification Questions — Birthday Wish Email Feature
 
-Please answer each question by filling in the letter choice after the `[Answer]:` tag. If none of the options match, choose "Other" and describe your preference. Let me know when you're done.
+Please answer each question by filling in the letter choice after the `[Answer]:` tag. If none of the options match, choose the last option (Other) and describe your preference. Let me know when you're done.
 
-## Question 1 — User Identifier
+## Question 1
 
-What should users use to sign up and sign in?
+The `User` model currently has no birth date field. How should we capture it?
 
-A) Email address only
+A) Add a new `date_of_birth` field to the existing `User` table (nullable, optional to set)
 
-B) Username only
+B) Add a new `date_of_birth` field to the existing `User` table and require it at signup going forward
 
-C) Both email and username (either can be used to sign in)
+C) Store it in a separate new table linked to `User` (e.g. for future profile-related fields)
 
-D) Other (please describe after [Answer]: tag below)
-
-[Answer]: email , firstname, last name and password for signup and email and password for signin
-
-## Question 2 — Email Verification on Signup
-
-Should new accounts require email verification before they can sign in?
-
-A) Yes — send a verification link/code and block sign-in until verified
-
-B) No — account is active immediately after signup
-
-C) Other (please describe after [Answer]: tag below)
-
-[Answer]: B
-
-## Question 3 — Password Policy
-
-What password strength rules should be enforced at signup/reset?
-
-A) Basic — minimum length only (e.g., 8+ characters)
-
-B) Standard — minimum length + require upper/lower case, digit, and special character
-
-C) No enforced policy (accept any non-empty password)
-
-D) Other (please describe after [Answer]: tag below)
+X) Other (please describe after [Answer]: tag below)
 
 [Answer]: A
 
-## Question 4 — Password Hashing
+## Question 2
 
-Which password hashing algorithm should be used?
+The app currently has no real email-sending integration — password reset only logs the token in DEV-MODE (`app/auth/service.py`). What should actually deliver the birthday email?
 
-A) bcrypt
+A) SMTP via a configured mail server (e.g. `smtplib`/`aiosmtplib` with host/port/credentials in settings) — works with any provider (Gmail, Office365, self-hosted, etc.)
 
-B) Argon2 (recommended, modern default)
+B) A transactional email API/SDK (e.g. SendGrid, AWS SES, Mailgun, Postmark, Resend)
 
-C) No preference — you choose the best practice default
+C) Keep it DEV-MODE for now — log "would send email to X" instead of actually sending (matches current password-reset pattern; real delivery added later)
 
-D) Other (please describe after [Answer]: tag below)
-
-[Answer]: A
-
-## Question 5 — Authentication Token Strategy
-
-How should signed-in sessions be represented to API clients?
-
-A) JWT access token only (stateless, no server-side session storage)
-
-B) JWT access token + refresh token (supports token renewal without re-login)
-
-C) Server-side session with opaque session token
-
-D) Other (please describe after [Answer]: tag below)
-
-[Answer]: B
-
-## Question 6 — Forgot Password Delivery Mechanism
-
-How should the password reset link/code be delivered to the user?
-
-A) Real email delivery via SMTP (you'll provide SMTP credentials/config)
-
-B) Real email delivery via a third-party transactional email API (e.g., SendGrid, SES)
-
-C) Development/demo mode only — log the reset token/link to console instead of sending real email
-
-D) Other (please describe after [Answer]: tag below)
-
-[Answer]: C
-
-## Question 7 — Reset Token Expiry
-
-How long should a password reset token remain valid?
-
-A) 15 minutes
-
-B) 1 hour
-
-C) 24 hours
-
-D) Other (please describe after [Answer]: tag below)
-
-[Answer]: C
-
-## Question 8 — Database
-
-What database should store users and credentials?
-
-A) PostgreSQL
-
-B) MySQL
-
-C) SQLite (simplest for local dev/demo)
-
-D) Other (please describe after [Answer]: tag below)
+X) Other (please describe after [Answer]: tag below)
 
 [Answer]: A
 
-## Question 9 — Rate Limiting / Brute-Force Protection
+## Question 3
 
-Should sign-in and forgot-password endpoints be protected against brute-force/abuse?
+There is no scheduler in the codebase today. How should the "send at 12:00 AM daily" trigger be implemented?
 
-A) Yes — enforce rate limiting on auth endpoints (e.g., per-IP/per-account throttling)
+A) In-process scheduler started with the FastAPI app (e.g. APScheduler) — runs a daily job at 00:00, no external infra needed
 
-B) No — not needed for this scope (e.g., internal tool, PoC)
+B) OS-level scheduler (cron / Windows Task Scheduler) invoking a CLI command or script in this repo
 
-C) Other (please describe after [Answer]: tag below)
+C) An internal API endpoint (e.g. `POST /internal/jobs/birthday-emails`) that an external scheduler (cron, cloud scheduler) calls at 00:00
 
-[Answer]: A
-
-## Question 10 — Deployment / Runtime Target
-
-How will this API be run?
-
-A) Local development only (uvicorn, no containerization needed)
-
-B) Dockerized service (Dockerfile + docker-compose for local/dev)
-
-C) Other (please describe after [Answer]: tag below)
+X) Other (please describe after [Answer]: tag below)
 
 [Answer]: A
 
-## Question 11 — Testing Expectations
+## Question 4
 
-What level of automated testing do you expect?
+Which timezone defines "12:00 AM" / "today" for birthday matching?
 
-A) Unit tests for core logic (auth service, password hashing, token generation)
+A) UTC (server time) — simplest, matches the rest of the app's `_utcnow()` convention
 
-B) Unit tests + integration tests (full request/response cycle against a test database)
+B) A single fixed business timezone (e.g. `America/New_York`, `Asia/Dhaka`) regardless of user location
 
-C) Minimal/no automated tests needed
+C) Each user's own local timezone (requires storing a timezone/locale per user — not currently modeled)
 
-D) Other (please describe after [Answer]: tag below)
+X) Other (please describe after [Answer]: tag below)
 
-[Answer]: B
+[Answer]: Dhaka bangladesh
 
-## Question 12 — Property-Based Testing Extension
+## Question 5
 
-Should property-based testing (PBT) rules be enforced for this project?
+Which users should be excluded from the birthday email run?
 
-A) Yes — enforce all PBT rules as blocking constraints (recommended for projects with business logic, data transformations, serialization, or stateful components)
+A) Only soft-deleted users (`deleted_at` is set) — everyone else with a matching birthday gets one
 
-B) Partial — enforce PBT rules only for pure functions and serialization round-trips (suitable for projects with limited algorithmic complexity)
+B) Soft-deleted users AND users without a verified/active account status (if such a concept exists)
 
-C) No — skip all PBT rules (suitable for simple CRUD applications, UI-only projects, or thin integration layers with no significant business logic)
+C) No exclusions beyond having a matching `date_of_birth` and a valid email
 
-D) Other (please describe after [Answer]: tag below)
-
-[Answer]: B
-
-## Question 13 — Security Baseline Extension
-
-Should security extension rules be enforced for this project?
-
-A) Yes — enforce all SECURITY rules as blocking constraints (recommended for production-grade applications — this involves authentication/credentials, so strongly recommended)
-
-B) No — skip all SECURITY rules (suitable for PoCs, prototypes, and experimental projects)
-
-C) Other (please describe after [Answer]: tag below)
+X) Other (please describe after [Answer]: tag below)
 
 [Answer]: A
 
-## Question 14 — Resiliency Baseline Extension
+## Question 6
 
-Should the resiliency baseline be applied to this project?
+What should the email content look like?
 
-A) Yes — apply the resiliency baseline as directional best practices and design-time guidance (recommended for business-critical workloads)
+A) A fixed, simple template ("Happy Birthday, {first_name}!") with no per-run configuration
 
-B) No — skip the resiliency baseline (suitable for PoCs, prototypes, and experimental projects where rapid iteration matters more than reliability)
+B) A fixed template but personalized with more user details (first name, account age, etc.)
 
-C) Other (please describe after [Answer]: tag below)
+C) A configurable template (subject/body editable via settings or an admin endpoint) without full templating engine
+
+X) Other (please describe after [Answer]: tag below)
+
+[Answer]: A
+
+## Question 7
+
+How should the job handle idempotency/failure (e.g. app restarts mid-run, or the same day's job accidentally runs twice)?
+
+A) Track "already sent today" per user (e.g. a `last_birthday_email_sent_at` field or a log table) so re-runs skip already-emailed users
+
+B) No idempotency tracking — rely on the scheduler firing exactly once per day and accept the small risk of duplicates
+
+C) Idempotency tracking plus retry-with-backoff for individual email send failures, and a summary log of successes/failures for the run
+
+X) Other (please describe after [Answer]: tag below)
+
+[Answer]: A
+
+## Question 8
+
+Should this feature require authentication/authorization (e.g. if exposed as an endpoint per Question 3 option C), or is it purely an internal scheduled job with no HTTP surface?
+
+A) No HTTP endpoint at all — purely an internal scheduled job (only relevant if Q3 = A or B)
+
+B) HTTP endpoint, but restricted to admin/internal callers (e.g. shared secret header or existing `is_admin` auth dependency)
+
+C) HTTP endpoint, publicly callable (not recommended, but included as an option)
+
+X) Other (please describe after [Answer]: tag below)
 
 [Answer]: A

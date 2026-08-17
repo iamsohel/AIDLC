@@ -74,3 +74,45 @@ AuthRouter returns generic acknowledgement (200)
 ## Notes
 - No inter-service network calls exist — this is a single monolithic FastAPI process, so all "dependencies" above are in-process Python object graphs wired via FastAPI's dependency injection, not network/service-mesh boundaries.
 - Async is the default execution mode end-to-end (Q5); the only deliberate threadpool offload is for `bcrypt` calls inside `PasswordUtils`, and any other operation later identified as blocking follows the same general pattern.
+
+---
+
+## Feature Increment: Birthday Wish Email (added 2026-08-17)
+
+### Dependency Matrix Additions
+
+| Component | Depends On |
+|---|---|
+| `BirthdayScheduler` | `APScheduler` library, `BirthdayEmailJob`, app config (Asia/Dhaka timezone constant) |
+| `BirthdayEmailJob` | `UserRepository` (extended), `EmailSender` |
+| `EmailSender` | SMTP client library (e.g. `aiosmtplib`), app config (SMTP host/port/credentials) |
+| `UserRepository` *(extended)* | (unchanged deps) — plus no new external deps for the new query/update methods |
+| `UserService` (`app/users`) *(extended)* | (unchanged deps) — now also passes `date_of_birth` through to `UserRepository.update_profile` |
+| `main.py` *(extended)* | now also wires a `lifespan` context manager calling `BirthdayScheduler.start`/`shutdown` |
+
+### Communication Patterns (additions)
+- **Scheduler → Job**: `BirthdayScheduler`'s cron trigger calls `BirthdayEmailJob.run()` directly (in-process, no HTTP hop) — there is deliberately no router in this path (FR-14)
+- **Job → Repository/Sender**: direct async method calls, same pattern as `AuthService → Repositories/Utils`
+- **Users self-service → Repository**: `PATCH /users/me` now carries `date_of_birth` through the existing `UserService.update_own_profile → UserRepository.update_profile` chain, unchanged pattern otherwise
+
+### Data Flow (illustrative — Daily Birthday Run)
+
+```
+APScheduler cron trigger (00:00 Asia/Dhaka)
+  ▼
+BirthdayScheduler
+  ▼
+BirthdayEmailJob.run()
+  │
+  ├─▶ UserRepository.get_birthday_matches(month, day) ──▶ Postgres
+  │
+  ├─▶ for each matched user:
+  │     ├─▶ EmailSender.send(user.email, subject, body) ──▶ SMTP server
+  │     └─▶ UserRepository.mark_birthday_email_sent(user.id, today) ──▶ Postgres  [on success only]
+  │
+  └─▶ log structured run summary (matched/sent/failed)
+```
+
+### Notes (additions)
+- This is the first component in the codebase with no HTTP entrypoint at all — it is triggered purely by the in-process scheduler, consistent with FR-14 (no HTTP surface for this feature)
+- `EmailSender` is deliberately reusable beyond this feature (Q3=A) — it has no birthday-specific knowledge; all birthday-specific logic (matching, idempotency, template content) lives in `BirthdayEmailJob`
