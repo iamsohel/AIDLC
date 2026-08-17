@@ -1,0 +1,68 @@
+# Integration Test Instructions
+
+**Scope note**: Covers the **Birthday Wish Email** increment. This feature has no HTTP endpoint of its own (FR-14) — its only HTTP-level integration surface is the extended `PATCH`/`GET /users/me` self-service profile endpoints. The job/scheduler itself is exercised via unit tests with fakes (see `unit-test-instructions.md`), not HTTP integration tests, since it has no request/response cycle to test against.
+
+## Purpose
+Verify the `date_of_birth` field flows correctly through the full HTTP request/response cycle (router → service → repository → DB → response), and that the scheduler starts/stops cleanly as part of the app's real lifecycle.
+
+## Test Scenarios
+
+### Scenario 1: Set and Retrieve `date_of_birth` via the Self-Service API
+- **Description**: A signed-in user sets their `date_of_birth` via `PATCH /users/me` and reads it back via `GET /users/me`
+- **Setup**: Test DB migrated to this increment's revision (see `unit-test-instructions.md`); a signed-up + signed-in test user
+- **Test Steps**: Already automated — `tests/users/test_self_service.py::test_update_my_profile_valid_date_of_birth_is_saved_and_echoed`
+- **Expected Results**: `PATCH` returns `200` with `date_of_birth` in the response body; a subsequent `GET` returns the same value
+- **Cleanup**: Handled automatically by the `db_session`/`client` fixtures (schema truncated after each test)
+
+### Scenario 2: `date_of_birth` Validation Boundaries (BR-17)
+- **Description**: Reject a future date and a date more than 120 years in the past
+- **Setup**: Same as Scenario 1
+- **Test Steps**: Automated — `test_update_my_profile_future_date_of_birth_rejected`, `test_update_my_profile_date_of_birth_over_120_years_ago_rejected`
+- **Expected Results**: Both return `422` (Pydantic validation error), no DB write occurs
+- **Cleanup**: N/A — no successful write to clean up
+
+### Scenario 3: Scheduler Starts and Stops Cleanly with the App
+- **Description**: Verify `app/main.py`'s new `lifespan` handler starts `BirthdayScheduler` on app startup and shuts it down on app shutdown, without raising, in a real (non-test-client) run
+- **Setup**: Full `.env` configured (including all `SMTP_*` vars) per `build-instructions.md`; a real or dev SMTP catcher reachable at `SMTP_HOST`/`SMTP_PORT`
+- **Test Steps** (manual — not automated, since httpx's `ASGITransport` used by the automated test client does not trigger lifespan events):
+  1. `uv run uvicorn app.main:app`
+  2. Confirm the log line `"BirthdayScheduler started (daily 00:00 Asia/Dhaka)"` appears at startup
+  3. Stop the process (Ctrl+C)
+  4. Confirm the log line `"BirthdayScheduler stopped"` appears at shutdown
+- **Expected Results**: No exceptions during startup or shutdown; both log lines appear
+- **Cleanup**: None required
+
+### Scenario 4 (Manual, Optional): End-to-End Birthday Email Send
+- **Description**: Exercise the full `BirthdayEmailJob.run()` path against a real SMTP catcher, outside the scheduler's midnight trigger, to visually confirm email content and delivery
+- **Setup**: A local SMTP catcher (e.g. Mailhog/Mailpit) running and configured via `SMTP_*` env vars; at least one user with `date_of_birth` set to today's month/day (via Scenario 1) and `deleted_at IS NULL`
+- **Test Steps**:
+  1. In a Python shell with the app's environment loaded: `from app.auth.birthday_job import BirthdayEmailJob; from app.config import get_settings; import asyncio; asyncio.run(BirthdayEmailJob(get_settings()).run())`
+  2. Check the SMTP catcher's inbox for the "Happy Birthday" email
+- **Expected Results**: The matching user receives exactly one email with subject `"Happy Birthday, {first_name}!"`; running the same command again the same day sends nothing further (BR-20 idempotency)
+- **Cleanup**: Clear the SMTP catcher's inbox; optionally reset the test user's `last_birthday_email_sent_at` via a direct DB update if repeating the scenario
+
+## Setup Integration Test Environment (Automated Scenarios 1–2)
+
+### 1. Start the Test Database
+```bash
+# PostgreSQL must already be running and reachable per tests/conftest.py's TEST_DATABASE_URL
+DATABASE_URL="postgresql+asyncpg://auth_api:changeme@localhost:5432/auth_api_test" uv run alembic upgrade head
+```
+
+### 2. Configure Environment
+`tests/conftest.py` sets `SMTP_*`/`JWT_SECRET`/`DATABASE_URL` defaults automatically — no manual env setup needed for the automated scenarios.
+
+## Run Integration Tests
+
+### 1. Execute
+```bash
+uv run pytest tests/users/test_self_service.py -v
+```
+
+### 2. Verify Service Interactions
+- **Test Scenarios**: Scenario 1 and 2 above, plus all pre-existing self-service profile tests (name/email update, deactivation)
+- **Expected Results**: All pass; `date_of_birth` round-trips correctly through router → service → repository → DB → response schema
+- **Logs Location**: pytest stdout (structured JSON log lines from `RequestIdMiddleware`/`configure_logging` are captured per-test)
+
+### 3. Cleanup
+No manual cleanup needed for the automated scenarios — handled by test fixtures.

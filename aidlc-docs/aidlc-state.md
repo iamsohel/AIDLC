@@ -76,9 +76,9 @@
 - [x] NFR Requirements (unit: auth-api) — Complete (tech-stack-decisions.md: aiosmtplib, APScheduler, zoneinfo, fail-fast SMTP validation; nfr-requirements.md updated; approved 2026-08-17T01:02:00Z)
 - [x] NFR Design (unit: auth-api) — Complete (nfr-design-patterns.md and logical-components.md updated: misfire catch-up, date_of_birth index, job_run_id correlation logging, SMTP connection reuse with reconnect; approved 2026-08-17T01:12:00Z)
 - [x] Infrastructure Design (unit: auth-api) — SKIPPED (local-dev only, consistent with NFR-4)
-- [x] Code Generation (unit: auth-api) — Complete (11/11 plan steps; Jira Epic SCRUM-46, Tasks SCRUM-47..SCRUM-57 all Done; see `aidlc-docs/construction/auth-api/code/birthday-email-summary.md`; awaiting approval)
-- [ ] Build and Test — Not started (shared with the in-progress auth-api SCRUM-16..44 work; runs once all code generation for the unit is complete)
+- [x] Code Generation (unit: auth-api) — Complete (11/11 plan steps; Jira Epic SCRUM-46, Tasks SCRUM-47..SCRUM-57 all Done; see `aidlc-docs/construction/auth-api/code/birthday-email-summary.md`; approved 2026-08-17T02:12:00Z)
+- [x] Build and Test — Complete, **scoped to this increment only** (user decision — whole-unit Build and Test deferred until SCRUM-16..44 is confirmed complete; see `aidlc-docs/construction/build-and-test/build-and-test-summary.md`)
 
 ### Current Status (Increment)
-- **Current Stage**: Code Generation (unit: auth-api) — awaiting explicit approval
-- **Next Stage**: Build and Test (shared with SCRUM-16..44)
+- **Current Stage**: Build and Test — complete (increment scope)
+- **Next Stage**: N/A for this increment — whole-unit Operations readiness depends on the separately in-progress SCRUM-16..44 work
