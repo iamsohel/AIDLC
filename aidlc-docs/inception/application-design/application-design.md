@@ -130,3 +130,56 @@ See `component-dependency.md` for the full matrix and data-flow diagram. Key poi
 - Exact email template text (subject/body wording)
 - Exact structured-log field names/shape for the run summary
 - Exact SMTP/APScheduler library choices and config keys (finalized in NFR Requirements)
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-17)
+
+### Design Decisions (from application-design-plan-login-audit.md)
+| # | Decision | Choice |
+|---|---|---|
+| 1 | Package location | New `app/audit/` package, separate from `app/auth/` |
+| 2 | Write/read path structure | Single `AuditLogService` owns both, called by `AuthService` (writes) and the new admin router (reads) |
+| 3 | Admin router location | New dedicated `app/audit/router.py` |
+
+### Directory Structure Additions
+```
+app/
+└── audit/
+    ├── __init__.py
+    ├── models.py       # LoginAuditLog SQLModel, LoginAuditEventType enum
+    ├── repository.py     # LoginAuditLogRepository
+    ├── service.py          # AuditLogService
+    ├── schemas.py            # LoginAuditLogView, LoginAuditLogListResponse
+    └── router.py                # GET /admin/audit/logins
+```
+`app/auth/service.py` (`AuthService.signin`/`logout`) and `app/auth/router.py` (`AuthRouter`) are extended, not replaced. `app/main.py` gains one more `include_router` call.
+
+### Components Summary (additions)
+See `components.md` for full detail. 3 new components, 1 existing component extended:
+15. **AuditLogService** — orchestrates both write and read paths (new)
+16. **LoginAuditLogRepository** — data access for `LoginAuditLog` (new)
+17. **AuditRouter** — admin-only `GET /admin/audit/logins` (new)
+- **AuthService** *(extended)* — `signin`/`logout` gain `ip_address` and call `AuditLogService.record`
+
+### Services Summary (additions)
+See `services.md` for full detail. One new orchestrator (`AuditLogService`) — this project's second orchestrator overall (alongside `AuthService`/`BirthdayEmailJob`), deliberately separated because audit logging is a distinct concern called *from* the authentication flow rather than part of it.
+
+### Component Dependencies Summary (additions)
+See `component-dependency.md` for the full matrix and data-flow diagram. Key points:
+- First cross-package dependency in the codebase: `app.auth` (`AuthService`) → `app.audit` (`AuditLogService`)
+- `AuditLogService.record` must run and commit on `AuthService.signin`'s failure path too, before the existing exception is raised — sequencing detail flagged for Functional Design
+
+### Traceability to Requirements (additions)
+| Component/Service Flow | Functional/Non-Functional Requirement(s) |
+|---|---|
+| AuditLogService.record (called from AuthService.signin/logout) | FR-15, FR-17 |
+| AuditLogService.list_events / AuditRouter | FR-16 |
+| LoginAuditLogRepository | FR-15 |
+| No-enumeration handling in AuditLogService.record | NFR-11 |
+| Indefinite retention (no cleanup logic introduced) | NFR-10 |
+
+### Deferred to Functional Design (Construction Phase) — additions
+- Exact `LoginAuditLog` column types/constraints, indexes, and the Alembic migration
+- Exact structured-log field names/shape for audit log lines
+- Exact pagination response shape for `GET /admin/audit/logins` (matching or diverging from `GET /admin/users`'s `UserListResponse` convention)

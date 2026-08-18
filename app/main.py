@@ -10,6 +10,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
+from app.audit.router import router as admin_audit_router
 from app.auth import scheduler
 from app.auth.exception_handlers import EXCEPTION_HANDLERS
 from app.auth.router import router as auth_router
@@ -44,3 +45,4 @@ app.add_middleware(RequestIdMiddleware)
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(admin_users_router)
+app.include_router(admin_audit_router)

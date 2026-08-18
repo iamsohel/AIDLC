@@ -20,6 +20,8 @@ from datetime import datetime, timedelta, timezone
 from fastapi import Depends
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.audit.models import LoginAuditEventType
+from app.audit.service import AuditLogService
 from app.auth.exceptions import (
     EmailAlreadyRegisteredError,
     InvalidCredentialsError,
@@ -70,6 +72,7 @@ class AuthService:
         self._users = UserRepository(session)
         self._reset_tokens = PasswordResetTokenRepository(session)
         self._refresh_tokens = RefreshTokenRepository(session)
+        self._audit = AuditLogService(session)
 
     async def signup(self, email: str, first_name: str, last_name: str, password: str) -> User:
         """Workflow 1 (BR-1, BR-2, BR-3). Per-IP rate limiting (BR-16) is applied
@@ -92,21 +95,30 @@ class AuthService:
         await self._session.commit()
         return user
 
-    async def signin(self, email: str, password: str) -> tuple[str, str]:
+    async def signin(self, email: str, password: str, ip_address: str) -> tuple[str, str]:
         """Workflow 2 (BR-4). Per-IP/per-account rate limiting (BR-14) is applied
         at the router layer (per-IP via slowapi) and by the caller checking the
-        per-account AccountRateLimiter before invoking this method."""
+        per-account AccountRateLimiter before invoking this method.
+
+        Every attempt records exactly one audit event (FR-15). `user_id` is
+        populated whenever the email matched a real account — even on a
+        failure (wrong password, deactivated account) — and left `None` only
+        when no account matches the submitted email at all (BR-26). This is
+        never surfaced in the HTTP response itself (BR-4 unchanged)."""
         normalized_email = normalize_email(email)
         user = await self._users.get_by_email(normalized_email)
 
         if user is None:
             await verify_password(password, _DUMMY_PASSWORD_HASH)
+            await self._audit.record(LoginAuditEventType.SIGNIN_FAILURE, normalized_email, None, ip_address)
             raise InvalidCredentialsError("Invalid email or password")
 
         if not await verify_password(password, user.password_hash):
+            await self._audit.record(LoginAuditEventType.SIGNIN_FAILURE, normalized_email, user.id, ip_address)
             raise InvalidCredentialsError("Invalid email or password")
 
         if user.deleted_at is not None:
+            await self._audit.record(LoginAuditEventType.SIGNIN_FAILURE, normalized_email, user.id, ip_address)
             raise InvalidCredentialsError("Invalid email or password")
 
         access_token = create_access_token(user.id)
@@ -116,6 +128,8 @@ class AuthService:
         expires_at = datetime.now(timezone.utc) + timedelta(seconds=settings.refresh_token_lifetime_seconds)
         await self._refresh_tokens.create(user_id=user.id, token_identifier=jti, expires_at=expires_at)
         await self._session.commit()
+
+        await self._audit.record(LoginAuditEventType.SIGNIN_SUCCESS, normalized_email, user.id, ip_address)
 
         return access_token, refresh_token
 

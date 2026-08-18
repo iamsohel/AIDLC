@@ -456,3 +456,165 @@
 **Context**: User explicitly chose to scope Build and Test to the Birthday Wish Email increment only, since the broader auth-api unit's original Code Generation (SCRUM-16..44) is still in progress. build-and-test-summary.md explicitly states the whole unit is NOT ready for Operations. Work performed on feature branch feature/birthday-wish-email-build-and-test (branched from main after main was pushed to origin https://github.com/iamsohel/AIDLC.git), per user request to push remaining work via a feature branch + PR rather than direct-to-main.
 
 ---
+
+## New Extension: PR Readiness Gate
+**Timestamp**: 2026-08-17T02:40:00Z
+**User Input**: "using AIDLC now before create PR we need to run the test and if the test case not passed gate mark 80 then it will bot able to create PR. Also after sucess test and PR creation system will ask to PR human or a neutral AI agent withous any current context. Theere will be also security review steps on current code base. How can i add those things in existing AIDLC flow let me know"
+**AI Response**: "Added a new AI-DLC extension (not a modification to the vendored core workflow files) at .aidlc/aidlc-rules/aws-aidlc-rule-details/extensions/quality/pr-readiness-gate.{opt-in,}.md, following the same pattern as the existing Security Baseline / PBT / Resiliency Baseline extensions. Defines PRGATE-01 (80% full-suite test pass-rate gates PR creation), PRGATE-02 (independent review — human approval or `/code-review ultra` with zero prior session context — gates merge), PRGATE-03 (`/security-review` gates merge). Retroactively recorded as enabled (full: A, threshold 80%) in aidlc-state.md Extension Configuration, since the user specified the answer directly instead of via a question file."
+**Context**: Cross-cutting extension addition, applies going forward to all future AI-DLC work in this project (git/GitHub boundary, not tied to any single stage).
+
+---
+
+## PR Readiness Gate — Revised to be Host-Tool-Independent
+**Timestamp**: 2026-08-17T02:55:00Z
+**User Input**: "but al the pr gate, pr reivew and security review i want under AI-DLC framework not claude native things"
+**AI Response**: "Rewrote PRGATE-02 and PRGATE-03 in pr-readiness-gate.md to remove dependency on Claude Code's built-in /code-review ultra and /security-review skills. Both gates are now defined as native AI-DLC procedures: a human reviewer, or a freshly-started, context-independent reviewer subagent whose only inputs are the PR diff plus the project's own governing artifacts (requirements.md/business-rules.md for PRGATE-02; the enabled Security Baseline's SECURITY-01..15 rules for PRGATE-03) rather than an opaque host-tool review. Findings are saved as aidlc-docs artifacts (pr-review-{PR#}.md, security-review-{PR#}.md) following the same blocking-finding pattern the Security Baseline extension already uses. This makes the gate portable to any environment capable of spawning a fresh, context-free agent — not Claude-Code-specific."
+**Context**: Revision of the PR Readiness Gate extension added earlier this session, quality extension category.
+
+---
+
+## PR Readiness Gate — Report Format Tightened
+**Timestamp**: 2026-08-17T03:10:00Z
+**User Input**: "pr summary and security summary report is too much board. make it small and effective one sentence bullet point. update the rules and everythings to in AIDLC for that."
+**AI Response**: "Added a mandatory 'Report Format' section to pr-readiness-gate.md (shared by PRGATE-02 and PRGATE-03): one-line scope statement, one bullet per finding in a single sentence (severity + file:line + problem + fix folded into one clause), compact compliance table for SECURITY-# sweeps (one-clause rationale per row, not prose), single verdict line, and an explicit instruction to skip clean items rather than pad the report. Regenerated pr-review-1.md and security-review-1.md in the new compact format — same underlying findings from the two independent reviewer subagents, condensed."
+**Context**: PR Readiness Gate extension, report-format refinement applying to all future PRGATE-02/03 reviews project-wide.
+
+---
+
+## New Feature Request — Login Audit Logging
+**Timestamp**: 2026-08-17T03:15:00Z
+**User Input**: "add audit logs for who is login in this system when"
+**AI Response**: "Resumed AI-DLC (continuation of the same governed session, no re-invocation needed per CLAUDE.md). Classified as a new feature, brownfield increment on the auth-api unit. Inspected app/auth/service.py: AuthService.signin has zero logging today — no log line, no persisted record — so 'who logged in when' is not tracked anywhere currently, beyond the generic per-request X-Request-ID correlation (which isn't queryable/persisted as an audit trail). Creating requirement-verification-questions.md before generating requirements.md additions. Noted PR #1's pending findings (from the earlier PR Readiness Gate review) remain open/unaddressed."
+**Context**: Requirements Analysis stage (new increment: Login Audit Logging), INCEPTION phase, brownfield resume.
+
+---
+
+## Requirements Analysis — Login Audit Logging — Plan Created
+**Timestamp**: 2026-08-17T03:17:00Z
+**AI Response**: "Created requirement-verification-questions-login-audit.md with 6 questions: (1) which events are auditable (success only vs +failures vs +logout), (2) storage (DB table vs logs vs both), (3) fields captured (id/timestamp/outcome, +IP, +User-Agent), (4) access method (no endpoint vs new admin endpoint), (5) failure-reason granularity (generic vs none, respecting BR-4 no-enumeration), (6) retention policy."
+**Context**: Requirements Analysis stage (new increment: Login Audit Logging), INCEPTION phase. Gate: awaiting answers before generating requirements.md additions.
+
+---
+
+## Requirements Analysis — Login Audit Logging — Answers Received
+**Timestamp**: 2026-08-17T03:20:00Z
+**User Input**: "done" — requirement-verification-questions-login-audit.md answered: Q1=C (signin success + failure + logout all audited), Q2=C (DB table + structured log), Q3=B (id/email, timestamp, outcome, + IP address, no User-Agent), Q4=B (new admin endpoint GET /admin/audit/logins), Q5=A (generic failure reason, no enumeration), Q6=A (indefinite retention)
+**AI Response**: "No contradictions detected. Appended 'Feature Increment: Login Audit Logging' section to requirements.md (FR-15..FR-17, NFR-10..NFR-11) covering: LoginAuditLog table + admin endpoint, dual DB+log recording, generic failure marker preserving BR-4 no-enumeration at the HTTP layer (admin-only internal user_id resolution is fine), indefinite retention."
+**Context**: Requirements Analysis stage (new increment: Login Audit Logging), INCEPTION phase. Gate passed — proceeding to present completion message and await approval.
+
+---
+
+## Requirements Analysis — Login Audit Logging — Approved
+**Timestamp**: 2026-08-17T03:22:00Z
+**User Input**: "approve"
+**AI Response**: "Requirements Analysis approved for the Login Audit Logging increment (User Stories skipped, no objection). Proceeding to Workflow Planning."
+**Context**: Requirements Analysis stage complete for this increment, INCEPTION phase.
+
+---
+
+## Workflow Planning — Login Audit Logging
+**Timestamp**: 2026-08-17T03:25:00Z
+**AI Prompt**: "Presenting execution plan for approval."
+**User Response**: (pending)
+**Status**: Plan created — execution-plan-login-audit.md. Recommends EXECUTE for Application Design, Functional Design, NFR Requirements, NFR Design; SKIP for Units Generation and Infrastructure Design. Risk assessed as Medium (touches signin/logout security-sensitive code path).
+**Context**: Workflow Planning stage complete for this increment, INCEPTION phase. Awaiting user approval before proceeding to Application Design.
+
+---
+
+## Workflow Planning — Login Audit Logging — Approved
+**Timestamp**: 2026-08-17T03:27:00Z
+**User Input**: "approve"
+**AI Response**: "Execution plan approved as-is. Proceeding to Application Design."
+**Context**: Workflow Planning stage complete for this increment, INCEPTION phase.
+
+---
+
+## Application Design — Login Audit Logging — Plan Created
+**Timestamp**: 2026-08-17T03:30:00Z
+**AI Response**: "Created application-design-plan-login-audit.md with 3 questions: (1) package location for LoginAuditLog model/repository (app/auth vs new app/audit), (2) write/read path structure (new AuditLogService vs inline in AuthService+UserService), (3) admin router location for the new endpoint."
+**Context**: Application Design stage (new increment: Login Audit Logging), INCEPTION phase. Gate: awaiting answers.
+
+---
+
+## Application Design — Login Audit Logging — Answers Received & Generated
+**Timestamp**: 2026-08-17T03:40:00Z
+**User Input**: "done" — application-design-plan-login-audit.md answered: Q1=B (new app/audit/ package), Q2=A (single AuditLogService for both write and read), Q3=B (new dedicated router app/audit/router.py)
+**AI Response**: "No contradictions detected. Appended Login Audit Logging sections to components.md (3 new: AuditLogService, LoginAuditLogRepository, AuditRouter; AuthService extended), component-methods.md, services.md, component-dependency.md (first cross-package dependency in the codebase, app.auth -> app.audit), and application-design.md. Corrected an internal inconsistency caught while drafting: SIGNIN_FAILURE's internal user_id should be populated when the email matches a real account (wrong password) and null only when it doesn't, per requirements.md FR-15 — not null unconditionally as first drafted."
+**Context**: Application Design stage (new increment: Login Audit Logging), INCEPTION phase. Presenting completion message and awaiting approval.
+
+---
+
+## Application Design — Login Audit Logging — Approved
+**Timestamp**: 2026-08-17T03:42:00Z
+**User Input**: "approve"
+**AI Response**: "Application Design approved. Units Generation skipped. Proceeding to CONSTRUCTION PHASE — Functional Design (unit: auth-api)."
+**Context**: Application Design stage complete for this increment, INCEPTION phase complete for this increment.
+
+---
+
+## Functional Design — Login Audit Logging — Plan Created
+**Timestamp**: 2026-08-17T03:45:00Z
+**AI Response**: "Created auth-api-functional-design-plan-login-audit.md with 4 questions: (1) whether failed logout attempts are also audited, (2) audit-write failure handling (fail-open vs fail-closed relative to the primary auth action), (3) email normalization in the audit record, (4) whether the admin listing endpoint supports filtering."
+**Context**: Functional Design stage (unit: auth-api, new increment: Login Audit Logging), CONSTRUCTION phase. Gate: awaiting answers.
+
+---
+
+## Functional Design — Login Audit Logging — Answers Received & Artifacts Generated
+**Timestamp**: 2026-08-18T00:00:00Z
+**Answers**: Q1=B (logout split SUCCESS/FAILURE, symmetric with signin), Q2=A (audit write fails open, never blocks signin/logout), Q3=A (audit email normalized lowercase), Q4=A (plain pagination only, no filters)
+**AI Response**: "Generated domain-entities.md addition (LoginAuditLog entity), business-rules.md additions (BR-23..BR-28: event capture scope, fail-open audit writes, email normalization, no-enumeration-preserving user_id population, plain-pagination-only admin listing, dual recording), and business-logic-model.md additions (Workflow 2 Signin extended, Workflow 7 Logout extended, Workflow 10 Admin Login Audit Listing added). Also refined requirements.md FR-15's event-type list to LOGOUT_SUCCESS/LOGOUT_FAILURE to match Q1=B."
+**Context**: Functional Design stage (unit: auth-api, increment: Login Audit Logging), CONSTRUCTION phase. Gate: awaiting user approval before NFR Requirements.
+
+## NFR Requirements — Login Audit Logging — Plan Created
+**Timestamp**: 2026-08-18T00:05:00Z
+**AI Response**: "Created auth-api-nfr-requirements-plan-login-audit.md with 3 questions: (1) transactional isolation for fail-open audit writes (BR-24), (2) IP address source trust (direct connection vs X-Forwarded-For), (3) whether to index LoginAuditLog.occurred_at for the admin listing query."
+**Context**: NFR Requirements stage (unit: auth-api, increment: Login Audit Logging), CONSTRUCTION phase. Gate: awaiting answers.
+
+## Functional Design — Login Audit Logging — Approved
+**Timestamp**: 2026-08-18T00:10:00Z
+**User Response**: "continue"
+**Context**: Functional Design stage (unit: auth-api, increment: Login Audit Logging) approved; gate passed to NFR Requirements.
+
+## NFR Requirements — Login Audit Logging — Answers Received & Artifacts Generated
+**Timestamp**: 2026-08-18T00:15:00Z
+**Answers**: Q1=A (independent DB session/transaction for audit writes, guarantees BR-24 fail-open), Q2=A (IP resolved from direct connection only, no X-Forwarded-For trust), Q3=B (no additional index beyond primary key)
+**AI Response**: "Generated nfr-requirements.md additions (Security/Reliability/Maintainability sections for Login Audit Logging: transactionally-isolated fail-open writes, direct-connection-only IP resolution, no new index) and tech-stack-decisions.md additions (no new third-party dependency — reuses existing SQLAlchemy session + structured logging)."
+**Context**: NFR Requirements stage (unit: auth-api, increment: Login Audit Logging), CONSTRUCTION phase. Gate: awaiting user approval before NFR Design.
+
+## NFR Requirements — Login Audit Logging — Approved
+**Timestamp**: 2026-08-18T00:20:00Z
+**User Response**: "continue"
+**Context**: NFR Requirements stage (unit: auth-api, increment: Login Audit Logging) approved; gate passed to NFR Design.
+
+## NFR Design — Login Audit Logging — Plan Created
+**Timestamp**: 2026-08-18T00:22:00Z
+**AI Response**: "Created auth-api-nfr-design-plan-login-audit.md with 2 questions: (1) execution model for the independent-session audit write (awaited inline vs fire-and-forget background task), (2) whether a failed audit write gets a single retry attempt or fails immediately."
+**Context**: NFR Design stage (unit: auth-api, increment: Login Audit Logging), CONSTRUCTION phase. Gate: awaiting answers.
+
+## NFR Design — Login Audit Logging — Answers Received & Artifacts Generated
+**Timestamp**: 2026-08-18T00:30:00Z
+**Answers**: Q1=A (independent-session audit write awaited inline before response returns), Q2=A (single retry attempt on write failure before logging and giving up)
+**AI Response**: "Generated nfr-design-patterns.md additions (Resilience: awaited-inline independent-session write with single retry, mirrors EmailSender's reconnect pattern; Performance: no new index; Security: audit log line reuses existing per-request request_id, no new correlation mechanism needed) and logical-components.md additions (#11 AuditLogService Independent Session, #12 LoginAuditLogRepository, #13 Audit Log Line Correlation)."
+**Context**: NFR Design stage (unit: auth-api, increment: Login Audit Logging), CONSTRUCTION phase. Gate: awaiting user approval before Code Generation (Infrastructure Design skipped, local-dev only).
+
+## NFR Design — Login Audit Logging — Approved
+**Timestamp**: 2026-08-18T00:35:00Z
+**User Response**: "continue"
+**Context**: NFR Design stage (unit: auth-api, increment: Login Audit Logging) approved; Infrastructure Design skipped (local-dev only); gate passed to Code Generation.
+
+## Code Generation — Login Audit Logging — Scope Decision & Plan Created
+**Timestamp**: 2026-08-18T00:40:00Z
+**Discovery**: AuthService.logout / POST /auth/logout (FR-7) does not exist in the codebase yet — remains outstanding under the separate, still-in-progress SCRUM-16..44 auth-api Code Generation work. Login Audit Logging's Functional/NFR Design assumed logout already existed.
+**User Decision**: "Scope to signin only, defer logout audit" — build SIGNIN_SUCCESS/SIGNIN_FAILURE audit wiring + admin listing endpoint now; LOGOUT_SUCCESS/LOGOUT_FAILURE wiring deferred until FR-7 itself is built.
+**AI Response**: "Created auth-api-code-generation-plan-login-audit.md (11 steps, signin-scoped) and synced to Jira: Epic SCRUM-58 'Login Audit Logging', Tasks SCRUM-59..SCRUM-69 (one per step)."
+**Context**: Code Generation stage (unit: auth-api, increment: Login Audit Logging), CONSTRUCTION phase. Beginning implementation.
+
+## Code Generation — Login Audit Logging — Complete
+**Timestamp**: 2026-08-18T01:15:00Z
+**AI Response**: "Implemented all 11 steps (app/audit/ package: models.py, repository.py, service.py, schemas.py, router.py; Alembic migration 8ebd01839181; AuthService.signin/AuthRouter.signin extended with ip_address + audit recording; main.py wiring; 14 new tests across tests/audit/, 3 new + 8 fixed tests in tests/auth/). Full suite: 98/99 passing — the 1 failure is the same pre-existing, unrelated SCRUM-37 issue already flagged during the Birthday Wish Email increment. Jira Epic SCRUM-58 and Tasks SCRUM-59..69 transitioned to Done. Created login-audit-summary.md."
+**Context**: Code Generation stage (unit: auth-api, increment: Login Audit Logging), CONSTRUCTION phase. Gate: awaiting user approval before Build and Test.
+
+## Build and Test — Login Audit Logging — Complete
+**Timestamp**: 2026-08-18T01:30:00Z
+**AI Response**: "Appended Login Audit Logging sections to build-instructions.md, unit-test-instructions.md, integration-test-instructions.md, build-and-test-summary.md — scoped to this increment only (signin-only, same precedent as Birthday Wish Email). Full suite re-run: 98/99 passing (99.0%), same single pre-existing SCRUM-37 failure, unaffected by this increment."
+**Context**: Build and Test stage (unit: auth-api, increment: Login Audit Logging), CONSTRUCTION phase. Gate: awaiting user approval. PR creation (PRGATE-01/02/03) is a separate follow-up step not yet requested.

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
 
+from app.audit import models as audit_models  # noqa: F401  (registers LoginAuditLog with SQLModel.metadata)
 from app.auth import models  # noqa: F401  (registers User/PasswordResetToken/RefreshToken with SQLModel.metadata)
 from app.config import get_settings
 

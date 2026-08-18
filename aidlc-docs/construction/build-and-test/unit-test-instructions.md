@@ -38,3 +38,21 @@ If a birthday-email-related test fails:
 3. Fix and re-run until green
 
 If a pre-existing (non-birthday) test fails, that belongs to the other in-progress work stream — do not fix it as part of this increment's scope without confirming with the user first.
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-18)
+
+**Scope note**: Signin only (see `build-instructions.md` for the deferred-logout note).
+
+### Execute This Increment's Unit Tests
+```bash
+uv run pytest tests/audit/test_login_audit_repository.py tests/audit/test_audit_log_service.py -v
+```
+
+### Review Test Results
+- **Expected (this increment)**: 10/10 new unit tests pass — 5 in `test_login_audit_repository.py`, 5 in `test_audit_log_service.py`
+- **Full suite, as of this increment**: 98/99 passing. The 1 known failure, `tests/auth/test_reset_password.py::test_reset_password_success_updates_password_and_revokes_all_sessions`, is the same pre-existing failure flagged during the Birthday Wish Email increment — unrelated to this increment (confirmed via `git diff` — `AuthService.signin` gained an `ip_address` parameter and audit calls, but `reset_password`/`revoke_all_for_user` were not touched); belongs to the separately in-progress SCRUM-37 work
+
+### Fix Failing Tests (addition)
+If a login-audit-related test fails, check `app/audit/service.py`'s independent-session logic (NFR Design Q1=A/Q2=A) and `AuthService.signin`'s three audit call sites (unknown email, wrong password, success) first.

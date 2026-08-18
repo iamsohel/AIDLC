@@ -129,3 +129,37 @@
 | `get_birthday_matches` | `async def get_birthday_matches(month: int, day: int) -> list[User]` | Active (non-deleted) users whose `date_of_birth` month/day matches, excluding users already emailed this year |
 | `mark_birthday_email_sent` | `async def mark_birthday_email_sent(user_id: UUID, sent_at: date) -> None` | Persist `last_birthday_email_sent_at` for idempotency |
 | `update_profile` *(modified)* | `async def update_profile(user_id: UUID, first_name: str \| None, last_name: str \| None, email: str \| None, date_of_birth: date \| None) -> None` | Now also accepts `date_of_birth` (Q2=A) |
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-17)
+
+## AuditLogService
+| Method | Signature | Purpose |
+|---|---|---|
+| `record` | `async def record(event_type: LoginAuditEventType, email: str, user_id: UUID \| None, ip_address: str) -> None` | Persist an audit row and emit a structured log line in one call (FR-17) |
+| `list_events` | `async def list_events(limit: int, offset: int) -> tuple[list[LoginAuditLog], int]` | Paginated, most-recent-first listing for the admin endpoint (FR-16) |
+
+---
+
+## LoginAuditLogRepository
+| Method | Signature | Purpose |
+|---|---|---|
+| `create` | `async def create(event_type: LoginAuditEventType, email: str, user_id: UUID \| None, ip_address: str) -> LoginAuditLog` | Insert a new audit row |
+| `list_recent` | `async def list_recent(limit: int, offset: int) -> list[LoginAuditLog]` | Query rows ordered by `occurred_at` descending |
+| `count` | `async def count() -> int` | Total row count, for pagination metadata |
+
+---
+
+## AuditRouter (admin)
+| Method (route) | Signature | Purpose |
+|---|---|---|
+| `list_login_audit_events` | `GET /admin/audit/logins(limit: int, offset: int) -> LoginAuditLogListResponse` | Admin-only, paginated audit log listing |
+
+---
+
+## AuthService (additions)
+| Method | Signature | Purpose |
+|---|---|---|
+| `signin` *(modified)* | `async def signin(email: str, password: str, ip_address: str) -> tuple[str, str]` | Gains `ip_address` (router extracts it via the same `get_remote_address` already used for rate limiting); calls `AuditLogService.record` on both the success and generic-failure paths |
+| `logout` *(modified)* | `async def logout(user: User, refresh_token: str, ip_address: str) -> None` | Gains `ip_address`; calls `AuditLogService.record` with `LOGOUT` after revoking the refresh token |

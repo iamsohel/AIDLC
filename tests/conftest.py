@@ -33,6 +33,7 @@ os.environ.setdefault("SMTP_USERNAME", "test-smtp-user")
 os.environ.setdefault("SMTP_PASSWORD", "test-smtp-password")
 os.environ.setdefault("SMTP_FROM_ADDRESS", "noreply@example.com")
 
+from app.audit import models as audit_models  # noqa: E402,F401  (registers LoginAuditLog)
 from app.auth import models  # noqa: E402,F401  (registers tables with SQLModel.metadata)
 from app.db import get_session  # noqa: E402
 from app.main import app  # noqa: E402

@@ -38,3 +38,19 @@ No health-check endpoint added (Q2=B) — strictly the 7 endpoints from `require
 ## Security Patterns (additions)
 - **Job-run correlation ID**: `BirthdayEmailJob.run()` generates a `job_run_id` (UUID4) once per invocation, bound into a `contextvars`-backed logging filter the same way the existing Request-ID Middleware works for HTTP requests (Q3=A) — every log line for that run (matched count, each per-user outcome, the final summary) carries the same `job_run_id`, making a single run's logs easy to isolate even though the job has no HTTP request to anchor a correlation ID to
 - SMTP credential handling, PII-minimization in logs, and the self-service `date_of_birth` authorization surface: carried unchanged from `nfr-requirements.md`
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-18)
+
+## Resilience Patterns (additions)
+- **Independent-session write, awaited inline** (NFR Requirements Q1=A, NFR Design Q1=A): `AuditLogService.record` opens its own DB session/transaction — separate from the primary signin/logout action's session — and the caller `await`s it before the HTTP response is returned. This guarantees the audit row exists by the time the caller sees a response, while the separate session/transaction boundary still guarantees a write failure there cannot roll back or block the primary action's own state changes (BR-24). The small added latency of one extra `INSERT` was accepted over the durability gap a fire-and-forget task would introduce (Q1=A over Q1=B).
+- **Single retry on audit write failure**: mirrors `EmailSender`'s single-reconnect-attempt pattern from the Birthday Wish Email increment — if the independent-session write raises, `AuditLogService.record` attempts exactly one immediate retry (fresh session) before giving up, logging the failure separately, and returning control to the caller without raising (Q2=A). No retry loop/backoff beyond this single attempt — consistent with the Resiliency Baseline extension being disabled project-wide.
+
+## Performance Patterns (additions)
+- No new index (carried from `nfr-requirements.md` Q3=B) — the admin listing's `occurred_at`-ordered pagination relies on a full-table scan/sort at this project's local-dev/demo scale
+- One additional synchronous DB write (audit) and one additional structured log line per signin/logout call — no formal latency target exists to design against (inherits project-wide N/A performance scope)
+
+## Security Patterns (additions)
+- **Audit log line reuses the existing request correlation ID**: because `AuditLogService.record` is called from inside the same request-handling code path as the signin/logout HTTP endpoints, the structured log line it emits automatically picks up the already-bound per-request `request_id` via the existing `contextvars`-backed logging filter (`config.py`) — no new correlation mechanism was needed here, unlike the Birthday job (which has no HTTP request to anchor to and needed its own `job_run_id`)
+- IP resolution (direct connection only, no `X-Forwarded-For` trust), no-plaintext-secrets-in-logs, and admin-only endpoint access: carried unchanged from `nfr-requirements.md`

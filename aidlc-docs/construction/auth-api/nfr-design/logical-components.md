@@ -66,3 +66,27 @@ Per Q2=B, no index is added on `date_of_birth` — the birthday-matching query r
 - No index on `date_of_birth` (Q2=B)
 - No cross-run/cross-day backfill for missed scheduler fires (Q1=A covers only same-day catch-up)
 - No general-purpose retry/circuit-breaker library — only the narrow, single-reconnect-attempt behavior in `EmailSender`
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-18)
+
+## 11. AuditLogService Independent Session
+**Purpose**: Isolates every `LoginAuditLog` write from the primary signin/logout DB session/transaction, so an audit write failure can never roll back or block the primary auth action (BR-24, NFR Requirements Q1=A).
+**Configuration**: `AuditLogService.record` opens its own async SQLAlchemy session (same engine/pool as `db.py`, but a distinct session instance from the one injected into `AuthService` for the request), performs the `LoginAuditLogRepository.create` insert + commit, and is `await`ed inline by the caller before the HTTP response returns (NFR Design Q1=A). On failure, one immediate retry is attempted with a fresh session before giving up and logging the failure separately (NFR Design Q2=A) — the exception is never re-raised into the primary auth flow.
+**Location**: `app/audit/service.py`
+
+## 12. LoginAuditLogRepository
+**Purpose**: Data access for `LoginAuditLog` — `create`, `list_recent`, `count` (see `component-methods.md`).
+**Configuration**: Standard async SQLAlchemy/SQLModel repository, same shape as `UserRepository`; no new index beyond the primary key (carried from NFR Requirements Q3=B).
+**Location**: `app/audit/repository.py`
+
+## 13. Audit Log Line Correlation (no new component)
+**Purpose**: Structured log line for FR-17's dual recording.
+**Behavior**: Emitted from inside `AuthService.signin`/`logout`'s existing request-handling code path, so it automatically inherits the current request's `request_id` via the Request-ID Middleware's existing `contextvars` logging filter — no new correlation-ID component was needed (unlike the Birthday job's `job_run_id`, item 9 above, which has no HTTP request to anchor to).
+**Location**: `app/audit/service.py`, reusing `app/logging_config.py`
+
+## Explicitly Not Introduced (increment-specific)
+- No new index on `LoginAuditLog` beyond the primary key (NFR Requirements Q3=B)
+- No fire-and-forget/background-task execution for the audit write (NFR Design Q1=A chose awaited-inline instead)
+- No retry loop/backoff beyond the single retry attempt in item 11 (Resiliency Baseline disabled project-wide)

@@ -21,6 +21,7 @@
 | Property-Based Testing | Partial | Requirements Analysis | Enforce only PBT-02, PBT-03, PBT-07, PBT-08, PBT-09 (pure functions / serialization round-trips) |
 | Security Baseline | Yes | Requirements Analysis | Full enforcement of all SECURITY-01..15 rules |
 | Resiliency Baseline | No | Requirements Analysis | Skipped — scope mismatch resolved: project is local-dev only, no deployment pipeline |
+| PR Readiness Gate | Yes (full: A) | 2026-08-17T02:40:00Z (retroactive, mid-project); revised 2026-08-17T02:55:00Z to be host-tool-independent | User specified directly rather than via question file. Threshold: 80% full-suite pass rate gates PR creation (PRGATE-01). PRGATE-02 (independent review) and PRGATE-03 (security review) are native AI-DLC procedures — a human reviewer, or a fresh context-independent reviewer subagent given only the diff + requirements.md/business-rules.md (PRGATE-02) or the diff + SECURITY-01..15 (PRGATE-03) — explicitly NOT delegated to any host tool's built-in review feature. Findings saved as `aidlc-docs/construction/{unit}/code/pr-review-{PR#}.md` and `security-review-{PR#}.md`. Rules: `.aidlc/aidlc-rules/aws-aidlc-rule-details/extensions/quality/pr-readiness-gate.md`. Applies to all PRs from this point forward — PR #1 (already open) is retroactively subject to PRGATE-02/03 before merge.
 
 ## Execution Plan Summary
 - **Total Stages**: 9 (2 remaining Inception + 5 Construction + Operations placeholder)
@@ -82,3 +83,27 @@
 ### Current Status (Increment)
 - **Current Stage**: Build and Test — complete (increment scope)
 - **Next Stage**: N/A for this increment — whole-unit Operations readiness depends on the separately in-progress SCRUM-16..44 work
+- **Open item**: PR #1 (feature/birthday-wish-email-build-and-test → main) has 6 unresolved PRGATE-02/03 findings (see `aidlc-docs/construction/auth-api/code/pr-review-1.md`, `security-review-1.md`) — fix vs. accept decision still pending user confirmation as of 2026-08-17T03:10:00Z
+
+---
+
+## Feature Increment: Login Audit Logging (started 2026-08-17)
+
+**Type**: New Feature, brownfield addition to the `auth-api` unit (no new unit created)
+
+### Increment Stage Progress
+- [x] Requirements Analysis — Complete (requirement-verification-questions-login-audit.md answered, requirements.md updated with FR-15..FR-17 / NFR-10..NFR-11; approved 2026-08-17T03:22:00Z)
+- [x] User Stories — SKIPPED (admin-facing single endpoint, no distinct new personas — no objection at approval)
+- [x] Workflow Planning — Complete (execution-plan-login-audit.md created; approved 2026-08-17T03:27:00Z)
+- [x] Application Design — Complete (components.md, component-methods.md, services.md, component-dependency.md, application-design.md updated; approved 2026-08-17T03:42:00Z)
+- [x] Units Generation — SKIPPED (stays within existing auth-api unit)
+- [x] Functional Design (unit: auth-api) — Complete (domain-entities.md `LoginAuditLog`, business-rules.md BR-23..BR-28, business-logic-model.md Workflows 2/7 extended + Workflow 10 added; approved)
+- [x] NFR Requirements (unit: auth-api) — Complete (nfr-requirements.md: fail-open via independent DB session, direct-connection-only IP, no additional index; tech-stack-decisions.md: no new dependencies; approved)
+- [x] NFR Design (unit: auth-api) — Complete (nfr-design-patterns.md: awaited-inline independent-session write with single retry, no new index, log line reuses existing request_id; logical-components.md: AuditLogService Independent Session, LoginAuditLogRepository, Audit Log Line Correlation; approved)
+- [x] Infrastructure Design (unit: auth-api) — SKIP (local-dev only)
+- [x] Code Generation (unit: auth-api) — Complete, scoped to signin only (logout audit wiring deferred until FR-7/logout itself exists); Jira Epic SCRUM-58, Tasks SCRUM-59..69 all Done; see `aidlc-docs/construction/auth-api/code/login-audit-summary.md`; full suite 98/99 passing (1 pre-existing, unrelated failure carried from SCRUM-37)
+- [x] Build and Test — Complete, **scoped to this increment only** (same precedent as Birthday Wish Email); see `aidlc-docs/construction/build-and-test/build-and-test-summary.md` (Login Audit Logging section). Full suite 98/99 passing (99.0%), well above PRGATE-01's 80% threshold; 1 pre-existing unrelated failure carried from SCRUM-37.
+
+### Current Status (Increment)
+- **Current Stage**: Build and Test — complete, awaiting approval
+- **Next Stage**: N/A for this increment (same as Birthday Wish Email) — PR creation is a separate follow-up step, subject to PRGATE-01/02/03

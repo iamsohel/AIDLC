@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import pytest
 from httpx import AsyncClient
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.audit.models import LoginAuditEventType, LoginAuditLog
 from app.auth.exceptions import InvalidCredentialsError
 from app.auth.service import AuthService
 
@@ -36,7 +38,7 @@ async def test_signin_service_wrong_password_raises_generic_error(db_session: As
     await service.signup("unit-signin@example.com", "A", "B", "correcthorsebatterystaple")
 
     with pytest.raises(InvalidCredentialsError):
-        await service.signin("unit-signin@example.com", "wrongpassword")
+        await service.signin("unit-signin@example.com", "wrongpassword", "127.0.0.1")
 
 
 @pytest.mark.asyncio
@@ -44,7 +46,7 @@ async def test_signin_service_unknown_email_raises_same_error_type(db_session: A
     """BR-4."""
     service = AuthService(db_session)
     with pytest.raises(InvalidCredentialsError):
-        await service.signin("does-not-exist@example.com", "whatever123")
+        await service.signin("does-not-exist@example.com", "whatever123", "127.0.0.1")
 
 
 # --- Integration tests ---------------------------------------------------------
@@ -61,6 +63,72 @@ async def test_signin_happy_path_returns_token_pair(client: AsyncClient) -> None
     body = response.json()
     assert body["access_token"]
     assert body["refresh_token"]
+
+
+@pytest.mark.asyncio
+async def test_signin_success_writes_signin_success_audit_row(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """FR-15, BR-26: a successful signin writes a SIGNIN_SUCCESS row with the
+    resolved user_id and the caller's IP address."""
+    await _signup(client, email="audit-success@example.com")
+    response = await client.post(
+        "/auth/signin", json={"email": "audit-success@example.com", "password": SIGNUP_PAYLOAD["password"]}
+    )
+    assert response.status_code == 200, response.text
+
+    rows = (
+        await db_session.exec(
+            select(LoginAuditLog).where(LoginAuditLog.email == "audit-success@example.com")
+        )
+    ).all()
+    assert len(rows) == 1
+    assert rows[0].event_type == LoginAuditEventType.SIGNIN_SUCCESS
+    assert rows[0].user_id is not None
+    assert rows[0].ip_address
+
+
+@pytest.mark.asyncio
+async def test_signin_unknown_email_writes_signin_failure_audit_row_with_null_user_id(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """BR-26: an unknown-email failure records user_id=None — the no-enumeration
+    guarantee (BR-4) is preserved in the HTTP response either way."""
+    response = await client.post(
+        "/auth/signin", json={"email": "no-such-account@example.com", "password": "whatever123"}
+    )
+    assert response.status_code == 401
+
+    rows = (
+        await db_session.exec(
+            select(LoginAuditLog).where(LoginAuditLog.email == "no-such-account@example.com")
+        )
+    ).all()
+    assert len(rows) == 1
+    assert rows[0].event_type == LoginAuditEventType.SIGNIN_FAILURE
+    assert rows[0].user_id is None
+
+
+@pytest.mark.asyncio
+async def test_signin_wrong_password_writes_signin_failure_audit_row_with_user_id(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """BR-26: a wrong-password failure on a real account still populates
+    user_id internally — never surfaced in the HTTP response (BR-4)."""
+    await _signup(client, email="audit-wrong-password@example.com")
+    response = await client.post(
+        "/auth/signin", json={"email": "audit-wrong-password@example.com", "password": "wrongpassword"}
+    )
+    assert response.status_code == 401
+
+    rows = (
+        await db_session.exec(
+            select(LoginAuditLog).where(LoginAuditLog.email == "audit-wrong-password@example.com")
+        )
+    ).all()
+    assert len(rows) == 1
+    assert rows[0].event_type == LoginAuditEventType.SIGNIN_FAILURE
+    assert rows[0].user_id is not None
 
 
 @pytest.mark.asyncio

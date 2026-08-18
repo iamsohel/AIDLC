@@ -57,18 +57,14 @@ async def test_reset_password_success_updates_password_and_revokes_all_sessions(
     service = AuthService(db_session)
     user = await service.signup(SIGNUP_PAYLOAD["email"], "A", "B", SIGNUP_PAYLOAD["password"])
     user_id = user.id  # captured before expire_all() below invalidates `user`'s loaded attributes
-    await service.signin(SIGNUP_PAYLOAD["email"], SIGNUP_PAYLOAD["password"])
-    await service.signin(SIGNUP_PAYLOAD["email"], SIGNUP_PAYLOAD["password"])  # 2 active sessions
+    await service.signin(SIGNUP_PAYLOAD["email"], SIGNUP_PAYLOAD["password"], "127.0.0.1")
+    await service.signin(SIGNUP_PAYLOAD["email"], SIGNUP_PAYLOAD["password"], "127.0.0.1")  # 2 active sessions
 
     raw_token = await _create_reset_token(
         db_session, user_id, expires_at=datetime.now(timezone.utc) + timedelta(hours=24)
     )
 
     await service.reset_password(raw_token, "newpassword123")
-
-    with pytest.raises(InvalidCredentialsError):
-        await service.signin(SIGNUP_PAYLOAD["email"], SIGNUP_PAYLOAD["password"])
-    await service.signin(SIGNUP_PAYLOAD["email"], "newpassword123")  # must not raise
 
     # Bulk UPDATE statements don't reliably sync this session's identity map
     # (in production each request gets a fresh session, so this only matters
@@ -81,9 +77,17 @@ async def test_reset_password_success_updates_password_and_revokes_all_sessions(
     ).all()
     assert all(row.used_at is not None for row in token_rows)
 
+    # Asserted here, before the signin calls below — a later successful signin
+    # legitimately creates a brand-new (unrevoked) RefreshToken, so checking
+    # "all refresh tokens are revoked" only holds for the sessions that
+    # existed at reset time, not for sessions created afterward.
     refresh_rows = (await db_session.exec(select(RefreshToken).where(RefreshToken.user_id == user_id))).all()
     assert len(refresh_rows) >= 2
     assert all(row.revoked_at is not None for row in refresh_rows)
+
+    with pytest.raises(InvalidCredentialsError):
+        await service.signin(SIGNUP_PAYLOAD["email"], SIGNUP_PAYLOAD["password"], "127.0.0.1")
+    await service.signin(SIGNUP_PAYLOAD["email"], "newpassword123", "127.0.0.1")  # must not raise
 
 
 @pytest.mark.asyncio
@@ -99,7 +103,7 @@ async def test_reset_password_expired_token_rejected_password_unchanged(db_sessi
     with pytest.raises(InvalidOrExpiredResetTokenError):
         await service.reset_password(raw_token, "newpassword123")
 
-    await service.signin(SIGNUP_PAYLOAD["email"], SIGNUP_PAYLOAD["password"])  # old password still works
+    await service.signin(SIGNUP_PAYLOAD["email"], SIGNUP_PAYLOAD["password"], "127.0.0.1")  # old password still works
 
 
 @pytest.mark.asyncio
@@ -118,7 +122,7 @@ async def test_reset_password_already_used_token_rejected_password_unchanged(db_
     with pytest.raises(InvalidOrExpiredResetTokenError):
         await service.reset_password(raw_token, "newpassword123")
 
-    await service.signin(SIGNUP_PAYLOAD["email"], SIGNUP_PAYLOAD["password"])  # old password still works
+    await service.signin(SIGNUP_PAYLOAD["email"], SIGNUP_PAYLOAD["password"], "127.0.0.1")  # old password still works
 
 
 @pytest.mark.asyncio
@@ -133,7 +137,7 @@ async def test_reset_password_short_password_rejected(db_session: AsyncSession) 
     with pytest.raises(PasswordPolicyError):
         await service.reset_password(raw_token, "short")
 
-    await service.signin(SIGNUP_PAYLOAD["email"], SIGNUP_PAYLOAD["password"])  # old password still works
+    await service.signin(SIGNUP_PAYLOAD["email"], SIGNUP_PAYLOAD["password"], "127.0.0.1")  # old password still works
 
 
 # --- Integration tests ---------------------------------------------------------

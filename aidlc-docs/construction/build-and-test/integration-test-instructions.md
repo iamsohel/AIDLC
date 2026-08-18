@@ -66,3 +66,39 @@ uv run pytest tests/users/test_self_service.py -v
 
 ### 3. Cleanup
 No manual cleanup needed for the automated scenarios — handled by test fixtures.
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-18)
+
+**Scope note**: Signin only (see `build-instructions.md`).
+
+## Purpose (addition)
+Verify a `SIGNIN_SUCCESS`/`SIGNIN_FAILURE` audit row is written for every signin attempt with the correct `user_id` (BR-26), and that `GET /admin/audit/logins` is admin-gated and paginated correctly (BR-27).
+
+## Test Scenarios (addition)
+
+### Scenario 5: Signin Writes the Correct Audit Row Per Outcome
+- **Description**: Successful signin, unknown-email failure, and wrong-password failure each write exactly one `LoginAuditLog` row with the correct `event_type`/`user_id`
+- **Setup**: Same as Scenario 1
+- **Test Steps**: Already automated — `tests/auth/test_signin.py::test_signin_success_writes_signin_success_audit_row`, `test_signin_unknown_email_writes_signin_failure_audit_row_with_null_user_id`, `test_signin_wrong_password_writes_signin_failure_audit_row_with_user_id`
+- **Expected Results**: Success → `SIGNIN_SUCCESS`, `user_id` populated. Unknown email → `SIGNIN_FAILURE`, `user_id IS NULL`. Wrong password (known email) → `SIGNIN_FAILURE`, `user_id` populated. The HTTP response is unaffected in all cases (BR-4 preserved)
+- **Cleanup**: Handled automatically by the `db_session`/`client` fixtures
+
+### Scenario 6: Admin Login Audit Listing — Access Control and Pagination
+- **Description**: `GET /admin/audit/logins` rejects non-admins/unauthenticated callers and paginates correctly
+- **Setup**: Same as Scenario 1, plus an admin-promoted test user (same bypass pattern as `tests/users/test_admin.py`)
+- **Test Steps**: Already automated — `tests/audit/test_admin_audit_router.py` (4 tests)
+- **Expected Results**: Non-admin → `403`; unauthenticated → `401`; admin → `200` with correctly paginated `items`/`total`/`limit`/`offset`
+- **Cleanup**: Handled automatically by test fixtures
+
+## Run Integration Tests (addition)
+
+### Execute
+```bash
+uv run pytest tests/auth/test_signin.py tests/audit/test_admin_audit_router.py -v
+```
+
+### Verify Service Interactions (addition)
+- **Test Scenarios**: Scenario 5 and 6 above
+- **Expected Results**: All pass; audit rows are written via `AuditLogService`'s independent DB session (visible to the test's own `db_session` fixture since both point at the same Postgres test database, per read-committed isolation)

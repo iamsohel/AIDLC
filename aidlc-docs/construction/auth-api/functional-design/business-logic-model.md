@@ -146,3 +146,46 @@ Daily Birthday Email Run ────────────► User (read: mat
 |---|---|
 | `date_of_birth` out of plausible bounds (BR-17) | Update Own Profile |
 | Email delivery failure (per-user, non-aborting) | Daily Birthday Email Run |
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-17)
+
+## Workflow 2: Signin — extended (FR-15, FR-17)
+Steps 1-3 unchanged (BR-14, BR-1, BR-4). Step 4 onward:
+4. If step 3 failed (`InvalidCredentialsError`): before raising, call `AuditLogService.record(SIGNIN_FAILURE, email, user_id, ip_address)` — `user_id` is the resolved user's id if the email matched an account (wrong password) or `None` if it did not (BR-26); then raise the exception as before (BR-24: if this write itself fails, the exception is still raised — audit failure never blocks the auth outcome)
+5. If step 3 succeeded: issue tokens (BR-5, BR-6), persist `RefreshToken` (unchanged), then call `AuditLogService.record(SIGNIN_SUCCESS, email, user.id, ip_address)`
+6. Return token pair (success path) as before
+
+**Inputs (addition)**: `ip_address` (router extracts via `get_remote_address`, same mechanism already used for rate limiting)
+**Data touched (addition)**: `LoginAuditLog` (insert), structured log line (FR-17)
+
+## Workflow 7: Logout — extended (FR-15, FR-17)
+1. Validate access token (BR-12) — on failure: call `AuditLogService.record(LOGOUT_FAILURE, email_or_unknown, user_id_or_None, ip_address)` (`user_id` populated only if the token was resolvable enough to identify a user before failing — BR-26), then fail with the existing authentication error, no refresh-token state change
+2. On success: revoke the presented refresh token's `RefreshToken` row (BR-13, unchanged), then call `AuditLogService.record(LOGOUT_SUCCESS, user.email, user.id, ip_address)`
+3. Return generic acknowledgement (success path) as before
+
+**Inputs (addition)**: `ip_address` (router extracts via `get_remote_address`)
+**Data touched (addition)**: `LoginAuditLog` (insert), structured log line (FR-17)
+
+## Workflow 10: Admin Login Audit Listing (FR-16)
+1. Validate the caller is an authenticated admin (`get_current_admin_user`, existing dependency, unchanged pattern from `/admin/users`)
+2. Query `AuditLogService.list_events(limit, offset)` → `LoginAuditLogRepository.list_recent` (ordered `occurred_at` descending, BR-27) + `LoginAuditLogRepository.count` for pagination metadata
+3. Return the paginated list: event type, email, user_id (nullable), IP address, timestamp — no filtering support in this scope (BR-27)
+
+**Inputs**: `limit`, `offset` (query params); admin bearer token (header)
+**Outputs**: `LoginAuditLogListResponse` (success) | authorization error (non-admin/unauthenticated)
+**Data touched**: `LoginAuditLog` (read)
+
+## Cross-Cutting Data Flow Summary (addition)
+```
+Signin (both outcomes) ──────► User (read) [+ RefreshToken (insert) on success] + LoginAuditLog (insert)
+Logout (both outcomes) ──────► RefreshToken (update, on success only) + LoginAuditLog (insert)
+Admin Login Audit Listing ───► LoginAuditLog (read)
+```
+
+## Error Taxonomy (addition)
+| Business Failure | Triggering Workflows |
+|---|---|
+| Non-admin/unauthenticated access | Admin Login Audit Listing |
+| Audit write failure (never surfaced to caller, fail-open per BR-24) | Signin, Logout |
