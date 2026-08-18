@@ -10,6 +10,7 @@ from httpx import AsyncClient
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+import app.audit.service as audit_service_module
 from app.audit.models import LoginAuditEventType, LoginAuditLog
 from app.auth.exceptions import InvalidCredentialsError
 from app.auth.service import AuthService
@@ -129,6 +130,51 @@ async def test_signin_wrong_password_writes_signin_failure_audit_row_with_user_i
     assert len(rows) == 1
     assert rows[0].event_type == LoginAuditEventType.SIGNIN_FAILURE
     assert rows[0].user_id is not None
+
+
+@pytest.mark.asyncio
+async def test_signin_audit_row_email_is_normalized_lowercase(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """BR-25: the audit record's email is normalized to lowercase, even when
+    the client submits a mixed-case variant."""
+    await _signup(client, email="mixedcase-audit@example.com")
+    response = await client.post(
+        "/auth/signin",
+        json={"email": "MixedCase-Audit@Example.com", "password": SIGNUP_PAYLOAD["password"]},
+    )
+    assert response.status_code == 200, response.text
+
+    rows = (
+        await db_session.exec(
+            select(LoginAuditLog).where(LoginAuditLog.email == "mixedcase-audit@example.com")
+        )
+    ).all()
+    assert len(rows) == 1
+
+
+@pytest.mark.asyncio
+async def test_signin_succeeds_even_when_audit_write_fails(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """BR-24: signin must not be blocked by an audit write failure — verified
+    end-to-end through the real HTTP path, not just against the isolated
+    AuditLogService."""
+
+    def _always_raise() -> None:
+        raise RuntimeError("simulated audit DB outage")
+
+    monkeypatch.setattr(audit_service_module, "async_session_factory", _always_raise)
+
+    await _signup(client, email="audit-outage@example.com")
+    response = await client.post(
+        "/auth/signin", json={"email": "audit-outage@example.com", "password": SIGNUP_PAYLOAD["password"]}
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["access_token"]
+    assert body["refresh_token"]
 
 
 @pytest.mark.asyncio

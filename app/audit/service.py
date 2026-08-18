@@ -42,9 +42,8 @@ class AuditLogService:
                     await repo.create(event_type, email, user_id, ip_address)
                     await audit_session.commit()
                 logger.info(
-                    "Login audit event recorded: event_type=%s email=%s user_id=%s ip_address=%s",
+                    "Login audit event recorded: event_type=%s user_id=%s ip_address=%s",
                     event_type.value,
-                    email,
                     user_id,
                     ip_address,
                 )
@@ -52,9 +51,8 @@ class AuditLogService:
             except Exception:
                 if attempt == 2:
                     logger.error(
-                        "Login audit write failed after retry: event_type=%s email=%s ip_address=%s",
+                        "Login audit write failed after retry: event_type=%s ip_address=%s",
                         event_type.value,
-                        email,
                         ip_address,
                         exc_info=True,
                     )
