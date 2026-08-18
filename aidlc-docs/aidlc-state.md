@@ -106,4 +106,4 @@
 
 ### Current Status (Increment)
 - **Current Stage**: Build and Test — complete
-- **Next Stage**: N/A — PR #2 (https://github.com/iamsohel/AIDLC/pull/2, `feature/login-audit-logging` → `feature/birthday-wish-email-build-and-test`, stacked on the still-open PR #1) created 2026-08-18. PRGATE-01 cleared at 100% (99/99) after fixing a pre-existing test-ordering bug in `test_reset_password_success_updates_password_and_revokes_all_sessions` (user chose to fix rather than override). PRGATE-02/03 (independent review, security review) not yet run.
+- **Next Stage**: N/A — PR #2 (https://github.com/iamsohel/AIDLC/pull/2, `feature/login-audit-logging` → `feature/birthday-wish-email-build-and-test`, stacked on the still-open PR #1). PRGATE-01 cleared at 100% (99/99, later 101/101) after fixing a pre-existing test-ordering bug. PRGATE-02 (3 findings) and PRGATE-03 (2 findings) both run and resolved 2026-08-18 — see `pr-review-2.md`/`security-review-2.md`. Ready for merge once PR #1 merges (base branch dependency).
