@@ -105,5 +105,5 @@
 - [x] Build and Test — Complete, **scoped to this increment only** (same precedent as Birthday Wish Email); see `aidlc-docs/construction/build-and-test/build-and-test-summary.md` (Login Audit Logging section). Full suite 98/99 passing (99.0%), well above PRGATE-01's 80% threshold; 1 pre-existing unrelated failure carried from SCRUM-37.
 
 ### Current Status (Increment)
-- **Current Stage**: Build and Test — complete, awaiting approval
-- **Next Stage**: N/A for this increment (same as Birthday Wish Email) — PR creation is a separate follow-up step, subject to PRGATE-01/02/03
+- **Current Stage**: Build and Test — complete
+- **Next Stage**: N/A — PR #2 (https://github.com/iamsohel/AIDLC/pull/2, `feature/login-audit-logging` → `feature/birthday-wish-email-build-and-test`, stacked on the still-open PR #1) created 2026-08-18. PRGATE-01 cleared at 100% (99/99) after fixing a pre-existing test-ordering bug in `test_reset_password_success_updates_password_and_revokes_all_sessions` (user chose to fix rather than override). PRGATE-02/03 (independent review, security review) not yet run.

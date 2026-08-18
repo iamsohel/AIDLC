@@ -618,3 +618,16 @@
 **Timestamp**: 2026-08-18T01:30:00Z
 **AI Response**: "Appended Login Audit Logging sections to build-instructions.md, unit-test-instructions.md, integration-test-instructions.md, build-and-test-summary.md — scoped to this increment only (signin-only, same precedent as Birthday Wish Email). Full suite re-run: 98/99 passing (99.0%), same single pre-existing SCRUM-37 failure, unaffected by this increment."
 **Context**: Build and Test stage (unit: auth-api, increment: Login Audit Logging), CONSTRUCTION phase. Gate: awaiting user approval. PR creation (PRGATE-01/02/03) is a separate follow-up step not yet requested.
+
+## PRGATE-01 — Login Audit Logging — Investigated and Fixed
+**Timestamp**: 2026-08-18T01:45:00Z
+**User Decision**: "Fix it first" — user chose to fix the pre-existing failing test rather than leave it as an accepted override, even though the 99% pass rate already cleared PRGATE-01's 80% threshold.
+**Root Cause**: `test_reset_password_success_updates_password_and_revokes_all_sessions` asserted "all refresh tokens for the user are revoked" *after* a subsequent successful signin call that legitimately issues a brand-new, unrevoked `RefreshToken` — a test-ordering defect, not an application bug in `revoke_all_for_user`/`reset_password`.
+**Fix**: Moved the revocation assertion in `tests/auth/test_reset_password.py` to immediately after `reset_password`, before the later signin calls that intentionally create new session state.
+**Result**: Full suite now 99/99 passing (100%).
+**Context**: PRGATE-01 checkpoint before PR creation (unit: auth-api, increment: Login Audit Logging).
+
+## PR Created — Login Audit Logging
+**Timestamp**: 2026-08-18T01:50:00Z
+**AI Response**: "Created branch feature/login-audit-logging from feature/birthday-wish-email-build-and-test, committed all Login Audit Logging files (excluding PR #1's own pr-review-1.md/security-review-1.md, which stay scoped to PR #1), pushed, and opened PR #2 (https://github.com/iamsohel/AIDLC/pull/2) with base=feature/birthday-wish-email-build-and-test (stacked on the still-open PR #1) and head=feature/login-audit-logging."
+**Context**: PR Readiness Gate — PRGATE-01 cleared at 100% (no override needed). PRGATE-02 (independent review) and PRGATE-03 (security review) not yet run — pending next step.
