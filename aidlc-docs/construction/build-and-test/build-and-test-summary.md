@@ -45,3 +45,51 @@
 ## Next Steps
 - This increment: none — code-complete, tested, documented, and merged via PR
 - Whole unit: resume/complete the original SCRUM-16..44 Code Generation, investigate and fix the pre-existing `test_reset_password_success_updates_password_and_revokes_all_sessions` failure, then run a full-unit Build and Test pass before considering Operations
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-18)
+
+**Scope**: This section covers the **Login Audit Logging** increment only, **scoped to signin** — `AuthService.logout`/`POST /auth/logout` (FR-7) does not exist yet in the codebase, so `LOGOUT_SUCCESS`/`LOGOUT_FAILURE` audit wiring is deferred until that separately in-progress work lands (see `aidlc-docs/construction/auth-api/code/login-audit-summary.md`). As with the Birthday Wish Email increment, the `auth-api` unit as a whole remains not yet ready for Operations.
+
+### Build Status
+- **Build Tool**: `uv` (Python 3.12) — no new dependencies
+- **Build Status**: Success — `uv sync` unaffected; `alembic upgrade head` applies the new `loginauditlog` table cleanly
+- **Build Artifacts**: None beyond `.venv`
+
+### Test Execution Summary
+
+#### Unit Tests
+- **This increment**: 10 tests — `test_login_audit_repository.py` (5), `test_audit_log_service.py` (5)
+- **Passed**: 10 / **Failed**: 0
+- **Status**: Pass
+
+#### Integration Tests
+- **Test Scenarios**: 2 (Scenario 5, 6 in `integration-test-instructions.md`) — signin audit row per outcome (3 tests in `tests/auth/test_signin.py`), admin listing access control/pagination (4 tests in `tests/audit/test_admin_audit_router.py`)
+- **Passed**: 7 / **Failed**: 0
+- **Status**: Pass
+
+#### Performance Tests
+- **Status**: N/A — inherits the project-wide no-formal-target scope; one additional synchronous DB write + log line per signin call is not performance-tested against a specific number
+
+#### Additional Tests
+- **Contract Tests**: N/A — single monolithic service
+- **Security Tests**: Not separately exercised beyond PRGATE-03 (to run before merge) — `GET /admin/audit/logins` reuses the existing `get_current_admin_user` dependency (SECURITY-08), covered by `test_non_admin_gets_403`/`test_unauthenticated_gets_401`; no plaintext secrets are logged (BR-28, verified by code review, not a dedicated test)
+- **E2E Tests**: N/A — no new HTTP surface beyond the extended `/auth/signin` and the new `/admin/audit/logins`, both covered by integration tests above
+
+### Full Suite Result (Whole Repository, as of this increment)
+- **Total**: 99 tests
+- **Passed**: 99
+- **Failed**: 0
+- **Pass rate**: 100% — clears the PR Readiness Gate's 80% threshold (PRGATE-01) with no exceptions
+
+**Root-cause note (2026-08-18)**: `test_reset_password_success_updates_password_and_revokes_all_sessions` (previously the one pre-existing failure, carried forward from the Birthday Wish Email increment's Build and Test) was investigated per user decision at the PRGATE-01 checkpoint rather than left as an accepted exception. Root cause: the test asserted "all refresh tokens for the user are revoked" *after* calling `signin` again with the new password — that final signin legitimately issues a brand-new, unrevoked `RefreshToken`, so the assertion could never pass as originally ordered. This was a test-ordering defect, not an application bug in `revoke_all_for_user`/`reset_password`. Fixed in `tests/auth/test_reset_password.py` by moving the revocation assertion to immediately after `reset_password`, before the subsequent signin calls that intentionally create new session state.
+
+### Overall Status
+- **Build**: Success
+- **This Increment's Tests**: Pass (17/17 new: 10 unit + 7 integration)
+- **Ready for Operations**: **No, not as a whole unit** — the `auth-api` unit's original SCRUM-16..44 Code Generation (signup/signin/refresh/forgot-password/reset-password/deactivation) is still separately in progress. This increment itself is code-complete and tested, and the full suite is now green.
+
+### Next Steps
+- This increment: PRGATE-01 clears cleanly (100%, no override needed) — proceed to PR creation
+- Whole unit: resume/complete the original SCRUM-16..44 Code Generation, then run a full-unit Build and Test pass before considering Operations

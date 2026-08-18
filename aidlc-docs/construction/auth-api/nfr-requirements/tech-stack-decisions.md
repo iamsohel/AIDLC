@@ -53,3 +53,18 @@ All versions to be pinned exactly in `uv.lock` at Code Generation time (SECURITY
 - `apscheduler`
 
 All versions to be pinned exactly in `uv.lock` at Code Generation time (SECURITY-10), consistent with the rest of the project.
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-18)
+
+| Concern | Decision | Rationale |
+|---|---|---|
+| **Audit persistence** | Existing async SQLAlchemy/SQLModel session pattern (`db.py`), no new library | No new query/persistence need beyond what `asyncpg`/SQLModel already provide — `LoginAuditLogRepository` follows the same shape as `UserRepository` |
+| **Audit write isolation** | Independent DB session/transaction per audit write, separate from the primary signin/logout session | Q1=A — required to actually guarantee BR-24's fail-open behavior; a shared transaction would let an audit failure roll back the primary action |
+| **Audit structured logging** | Existing `app/logging_config.py` JSON logger + `request_id_var` | Q1 (NFR Requirements context) — no new dependency; reuses SECURITY-03-compliant logging already in place |
+| **IP address resolution** | Direct connection address only (`request.client.host`), no `X-Forwarded-For` trust | Q2=A — matches NFR-4's no-reverse-proxy deployment scope |
+| **`LoginAuditLog` indexing** | No additional index beyond the primary key | Q3=B — local-dev/demo scale (NFR-4); revisit if scope changes |
+
+### Dependency List Additions (for `pyproject.toml`)
+None — this increment introduces no new third-party dependency.

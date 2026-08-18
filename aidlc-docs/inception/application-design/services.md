@@ -94,3 +94,34 @@ Per application-design-plan-birthday-email.md Q4=A, this increment follows the s
 
 ## Non-Service Utility Module (addition)
 - **EmailSender**: stateless-ish SMTP delivery wrapper (holds only its SMTP client config) — invoked directly by `BirthdayEmailJob`, no orchestration or business-rule awareness of its own, same relationship pattern as `PasswordUtils`/`JWTUtils` to `AuthService`
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-17)
+
+Per application-design-plan-login-audit.md Q2=A, this increment introduces a second orchestrator, `AuditLogService`, living in a new `app/audit/` package (Q1=B) — a deliberate departure from this project's usual "one orchestrator per package" pattern, since audit logging is a distinct concern from authentication itself and is called *from* `AuthService`, not merged into it.
+
+## AuditLogService
+
+**Definition**: Orchestrator for both the write path (recording signin/logout events) and read path (serving the admin listing). Called by `AuthService` for writes, and by `AuditRouter` for reads.
+
+**Responsibilities**:
+- Own FR-15/FR-16/FR-17 from `requirements.md`
+- Coordinate `LoginAuditLogRepository` (persistence) and the structured logging module (dual recording, FR-17)
+- Enforce the no-enumeration constraint on what's captured for `SIGNIN_FAILURE` events (a generic marker only — see `business-rules.md` for the increment's BR additions)
+
+### Orchestration Patterns
+
+**Signin, both outcomes** (`AuthService.signin` → `AuditLogService.record`):
+1. `AuthService.signin` completes its existing logic (BR-4: identical response for both failure branches)
+2. Immediately before returning (success) or raising (failure), call `AuditLogService.record(event_type, email, user_id, ip_address)` — `user_id` is the resolved user for success, or for failure: the matched user's id if the email exists (wrong password) else `None`
+3. `AuditLogService.record` → `LoginAuditLogRepository.create` (DB write) + a structured log line (FR-17) — both happen before the method returns, so a signin's audit trail is never "eventually consistent"
+
+**Logout** (`AuthService.logout` → `AuditLogService.record`):
+1. `AuthService.logout` completes its existing logic (revoke the refresh token)
+2. Call `AuditLogService.record("LOGOUT", user.email, user.id, ip_address)`
+
+**Admin Listing** (`AuditRouter.list_login_audit_events` → `AuditLogService.list_events`):
+1. `get_current_admin_user` dependency resolves and authorizes the caller (same as every other `/admin/*` route)
+2. `AuditLogService.list_events(limit, offset)` → `LoginAuditLogRepository.list_recent` + `count`
+3. Return paginated response, same shape convention as `GET /admin/users`

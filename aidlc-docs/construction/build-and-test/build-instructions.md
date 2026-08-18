@@ -46,3 +46,20 @@ uv run uvicorn app.main:app --reload
 ### Migration Fails with "relation \"user\" already exists" or Similar
 - **Cause**: A pre-existing database (e.g. the test DB) may have been created directly from `SQLModel.metadata.create_all` rather than via Alembic, so it has no `alembic_version` row
 - **Solution**: `alembic stamp <previous-head-revision>` before `alembic upgrade head`, or drop and recreate the database and let `create_all`/migrations run from scratch
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-18)
+
+**Scope note**: Signin only — `LOGOUT_SUCCESS`/`LOGOUT_FAILURE` audit wiring is deferred until `AuthService.logout`/`POST /auth/logout` (FR-7) itself exists (see `aidlc-docs/construction/auth-api/code/login-audit-summary.md`).
+
+No new dependencies, environment variables, or system requirements — this increment reuses the existing DB connection and structured logging.
+
+### Additional Migration
+```bash
+uv run alembic upgrade head
+```
+Applies `alembic/versions/8ebd01839181_add_login_audit_log_table.py` (creates `loginauditlog`, no index beyond the primary key).
+
+### Verify Build Success (addition)
+No new startup log line — the audit subsystem has no scheduler/background process of its own; it activates per-request as part of the existing signin flow.

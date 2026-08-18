@@ -112,3 +112,32 @@ A user matching BR-18 is excluded from the send if either:
 - Subject: `"Happy Birthday, {first_name}!"`
 - Body: a short, fixed plaintext greeting referencing `first_name` only — no other user data (email, account age, etc.) is included in the message content
 - Not configurable in this scope (Requirements Q6=A)
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-17)
+
+## BR-23: Event Capture Scope (traces to FR-15, Functional Design Q1=B)
+- Every signin attempt produces exactly one audit record: `SIGNIN_SUCCESS` or `SIGNIN_FAILURE`
+- Every logout attempt also produces exactly one audit record: `LOGOUT_SUCCESS` or `LOGOUT_FAILURE` (invalid/expired access token) — logout is captured symmetrically with signin rather than only on success, per Q1=B
+- `LOGOUT_FAILURE` covers the same rejection conditions as Workflow 7's existing access-token validation (BR-12) — no new validation logic is introduced, only an audit write around the existing outcome
+
+## BR-24: Audit Write Failure Handling — Fail Open (traces to Functional Design Q2=A)
+- If persisting a `LoginAuditLog` row fails (e.g. a transient DB error), the underlying signin/logout request still completes/fails on its own merits — the audit failure never blocks, delays, or alters the primary auth outcome
+- An audit write failure is logged separately (structured log line, distinct from the FR-17 dual-recording log line for a successful audit event) so the gap is observable without affecting the caller
+
+## BR-25: Email Normalization on Audit Records (traces to Functional Design Q3=A)
+- The `email` field on every `LoginAuditLog` row is normalized to lowercase (BR-1), consistent with how `User.email` itself is stored — this holds even when the email does not match any account (`SIGNIN_FAILURE` with an unknown email), so admin cross-referencing (FR-16) stays reliable
+
+## BR-26: `user_id` Population — No-Enumeration Preserved (traces to FR-15, NFR-11)
+- `user_id` is populated whenever the event resolves to a real account: `SIGNIN_SUCCESS` (always), `SIGNIN_FAILURE` where the submitted email matches an existing account but the password was wrong, `LOGOUT_SUCCESS`, and `LOGOUT_FAILURE` where the presented access token was valid enough to resolve a user before failing for another reason
+- `user_id` is `NULL` only for `SIGNIN_FAILURE` where the submitted email matches no account, and for `LOGOUT_FAILURE` where no user could be resolved at all (e.g. malformed/unsigned token)
+- This distinction is never surfaced in the HTTP response (BR-4 continues to govern the caller-visible outcome identically) — `user_id` is visible only to admins via FR-16, so populating it does not reopen the enumeration channel BR-4 closes
+
+## BR-27: Admin Listing — Plain Pagination Only (traces to FR-16, Functional Design Q4=A)
+- `GET /admin/audit/logins` supports `limit`/`offset` pagination only, same convention as `GET /admin/users` — no `user_id`/`event_type` filter parameters in this scope
+- Results are ordered most-recent-first (`occurred_at` descending)
+
+## BR-28: Dual Recording (traces to FR-17)
+- Every audit event writes a `LoginAuditLog` DB row AND emits one structured log line (JSON, request-ID correlated, same logger/format as the rest of the app) in the same call — the DB row is the source of truth for FR-16; the log line is for real-time visibility
+- Neither a plaintext password, token, nor reset-code value is ever included in the DB row or its corresponding log line (SECURITY-03, NFR-11)

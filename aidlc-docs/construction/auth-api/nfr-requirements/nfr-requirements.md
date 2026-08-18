@@ -75,3 +75,33 @@ N/A — inherits the project-wide decision (single local process, no horizontal 
 
 ### Usability
 N/A — no UI; the only user-visible surface is the email content itself (BR-22) and the (already-existing-pattern) `date_of_birth` field in the `PATCH /users/me` / `GET /users/me` JSON contracts
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-18)
+
+### Security
+- `ip_address` is resolved from the direct TCP connection only (`request.client.host`) — `X-Forwarded-For` is not trusted, consistent with NFR-4's no-reverse-proxy deployment scope (Q2=A); revisit only if a proxy is ever introduced
+- No plaintext password, token, or reset-code value is ever included in a `LoginAuditLog` row or its corresponding log line (SECURITY-03, NFR-11)
+- `GET /admin/audit/logins` is deny-by-default, admin-only via the existing `get_current_admin_user` dependency (SECURITY-08), same pattern as `/admin/users`
+
+### Performance
+N/A — inherits the project-wide local-dev/demo scope; one additional DB write and one additional log line per signin/logout is not a formal performance target in this scope
+
+### Scalability
+N/A — inherits the project-wide decision (single local process, no horizontal scaling)
+
+### Availability
+N/A — inherits the project-wide decision; the audit subsystem is explicitly designed to never affect the availability of the signin/logout flows it observes (see Reliability, fail-open)
+
+### Reliability
+- **Fail-open, transactionally isolated** (Q1=A): `AuditLogService.record` writes via its own independent DB session/transaction, separate from the primary signin/logout action's session — an audit write failure cannot roll back or block the `RefreshToken` insert/update (or any other primary-action state change) it accompanies, directly realizing BR-24
+- An audit write failure is caught within that independent session and logged separately (distinct from the FR-17 success log line), never re-raised into the primary auth flow
+
+### Maintainability
+- No new third-party dependency — `LoginAuditLogRepository` reuses the existing async SQLAlchemy session pattern (`db.py`); `AuditLogService`'s structured log line reuses the existing JSON logging module (`app/logging_config.py`) and `request_id_var` correlation, consistent with every other component in the project
+- **No additional index beyond the primary key** (Q3=B) — local-dev/demo scale (NFR-4) means `occurred_at`-ordered pagination scans are acceptable without one; revisit if this project's deployment scope ever changes
+- Test coverage: unit tests for `AuditLogService.record` (event-type/user_id population per BR-26, fail-open behavior per BR-24), integration tests for `GET /admin/audit/logins` (pagination, admin-only access) and for the extended signin/logout flows (audit row + log line asserted per outcome)
+
+### Usability
+N/A — no UI; the only user-visible surface is the admin-only JSON response shape of `GET /admin/audit/logins`

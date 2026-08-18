@@ -116,3 +116,51 @@ BirthdayEmailJob.run()
 ### Notes (additions)
 - This is the first component in the codebase with no HTTP entrypoint at all — it is triggered purely by the in-process scheduler, consistent with FR-14 (no HTTP surface for this feature)
 - `EmailSender` is deliberately reusable beyond this feature (Q3=A) — it has no birthday-specific knowledge; all birthday-specific logic (matching, idempotency, template content) lives in `BirthdayEmailJob`
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-17)
+
+### Dependency Matrix Additions
+
+| Component | Depends On |
+|---|---|
+| `AuditLogService` | `LoginAuditLogRepository`, structured logging module (`app/logging_config.py`) |
+| `LoginAuditLogRepository` | Async SQLAlchemy session (`db.py`), `LoginAuditLog` ORM model |
+| `AuditRouter` | `AuditLogService`, `get_current_admin_user` (existing dependency) |
+| `AuthService` *(extended)* | now also depends on `AuditLogService` — the first cross-package dependency in this codebase (`app.auth` → `app.audit`), since `AuthService.signin`/`logout` call it directly |
+| `AuthRouter` *(extended)* | now also extracts client IP via the existing `get_remote_address` (already imported for rate limiting) and passes it into `AuthService.signin`/`logout` |
+
+### Communication Patterns (additions)
+- **AuthService → AuditLogService**: direct async method call, in-process — no different from any other repository/utility call `AuthService` already makes; the only notable thing is it's the first dependency crossing a package boundary (`app.auth` → `app.audit`) rather than staying within one package
+- **AuditRouter → AuditLogService**: same thin-router-delegates-to-orchestrator pattern as every other router in this project
+
+### Data Flow (illustrative — Signin, Both Outcomes)
+
+```
+Client
+  │  POST /auth/signin {email, password}
+  ▼
+RateLimiter (unchanged)
+  ▼
+AuthRouter.signin — extracts ip_address via get_remote_address(request)
+  ▼
+AuthService.signin(email, password, ip_address)
+  │
+  ├─▶ UserRepository.get_by_email(email) ──▶ Postgres
+  │
+  ├─▶ PasswordUtils.verify_password(...)  [threadpool]
+  │
+  ├─▶ (success) JWTUtils.create_*_token / RefreshTokenRepository.create
+  │   (failure) raise InvalidCredentialsError (BR-4, unchanged)
+  │
+  └─▶ AuditLogService.record(SIGNIN_SUCCESS | SIGNIN_FAILURE, email, user_id_or_None, ip_address)
+        │
+        ├─▶ LoginAuditLogRepository.create(...) ──▶ Postgres
+        └─▶ structured log line (request_id-correlated, same logger as everywhere else)
+  ▼
+AuthRouter returns TokenPair (200) — or GlobalExceptionHandlers returns generic 401
+```
+
+### Notes (additions)
+- `AuditLogService.record` is called on the failure path too — it must run (and its DB write must commit) even though `AuthService.signin` is about to raise an exception; this needs explicit sequencing in Code Generation (record before raising, not in a `finally`/exception handler that might not have access to the resolved `user_id`)

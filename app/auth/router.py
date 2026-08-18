@@ -18,7 +18,13 @@ from app.auth.schemas import (
 )
 from app.auth.service import AuthService, normalize_email
 from app.config import get_settings
-from app.rate_limiter import forgot_password_account_limiter, limiter, parse_rate, signin_account_limiter
+from app.rate_limiter import (
+    forgot_password_account_limiter,
+    get_remote_address,
+    limiter,
+    parse_rate,
+    signin_account_limiter,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -45,7 +51,8 @@ async def signin(
     limit, window_seconds = parse_rate(settings.signin_rate_limit_per_account)
     signin_account_limiter.check(normalize_email(payload.email), limit=limit, window_seconds=window_seconds)
 
-    access_token, refresh_token = await service.signin(payload.email, payload.password)
+    ip_address = get_remote_address(request)
+    access_token, refresh_token = await service.signin(payload.email, payload.password, ip_address)
     return TokenPair(access_token=access_token, refresh_token=refresh_token)
 
 

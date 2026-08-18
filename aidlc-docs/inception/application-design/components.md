@@ -186,3 +186,49 @@ Per application-design-plan-birthday-email.md: Q1=B (new components live inside 
 **Added Responsibilities**:
 - `UserUpdateRequest` gains an optional `date_of_birth` field; `UserProfile` (and `AdminUserView`) expose it in responses
 - `UserService.update_own_profile` (and `update_user`, for admin) pass `date_of_birth` through to `UserRepository.update_profile` — no new business rule beyond basic type validation (a plausible past date), consistent with how `first_name`/`last_name`/`email` are already handled
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-17)
+
+Per application-design-plan-login-audit.md: Q1=B (new `app/audit/` package, separated from `app/auth/`), Q2=A (a single `AuditLogService` owns both write and read paths), Q3=B (a new dedicated router, `app/audit/router.py`).
+
+### 15. AuditLogService
+**Purpose**: Sole orchestrator for the Login Audit Logging feature — owns both recording events (called by `AuthService`) and serving the admin read endpoint.
+
+**Responsibilities**:
+- `record(event_type, email, user_id, ip_address)`: persist a `LoginAuditLog` row AND emit a structured log line (FR-17, dual recording) in one call
+- `list_events(limit, offset)`: paginated read for the admin endpoint (FR-16)
+- Enforce FR-15's no-enumeration constraint: never accepts or exposes a "why" beyond a generic failure marker for `SIGNIN_FAILURE` events
+
+**Interface**: Plain Python class, instantiated per-request via FastAPI dependency injection (constructor takes `LoginAuditLogRepository`)
+
+---
+
+### 16. LoginAuditLogRepository
+**Purpose**: Data access for the new `LoginAuditLog` entity.
+
+**Responsibilities**:
+- Insert a new audit row; list rows paginated (ordered by most recent first)
+- No business logic — pure data access, same repository pattern as `UserRepository`
+
+**Interface**: Plain Python class wrapping an async SQLAlchemy session
+
+---
+
+### 17. AuditRouter (admin)
+**Purpose**: HTTP API layer for the single new endpoint, `GET /admin/audit/logins`.
+
+**Responsibilities**:
+- Apply the existing `get_current_admin_user` dependency (same deny-by-default pattern as `app/users/admin_router.py`)
+- Delegate to `AuditLogService.list_events`; marshal to the response schema
+- Contains no business logic itself, same thin-router convention as every other router in this project
+
+**Interface**: FastAPI `APIRouter` instance, mounted in `main.py`
+
+---
+
+### Modified: AuthService (existing component, extended)
+**Added Responsibilities**:
+- `signin`: on both the success path and the generic-failure path (BR-4), call `AuditLogService.record` — `SIGNIN_SUCCESS` with the resolved `user_id`; `SIGNIN_FAILURE` with `user_id` populated if the email matched a real account (wrong password) or `None` if it didn't (unknown email) — this internal distinction is admin-only (FR-15/NFR-11) and never reaches the HTTP response, which stays byte-identical across both failure cases per BR-4
+- `logout`: call `AuditLogService.record` with `LOGOUT` after successfully revoking the refresh token

@@ -66,3 +66,23 @@ User (1) ──── (0..N) RefreshToken
 | `last_birthday_email_sent_at` | Date (nullable) | Set to the Asia/Dhaka send-date immediately after a successful birthday email send (FR-12). `NULL` or a prior calendar year means the user is eligible for this year's send. |
 
 **Note**: `date_of_birth` and `last_birthday_email_sent_at` are plain business-date fields (no time component, no timezone) — the daily job resolves "today" once, in Asia/Dhaka, and compares against these dates as calendar dates.
+
+---
+
+## Feature Increment: Login Audit Logging (added 2026-08-17)
+
+### LoginAuditLog
+Represents a single audit record of a signin or logout event (FR-15).
+
+| Field | Type | Constraints |
+|---|---|---|
+| `id` | UUID | Primary key, generated on creation |
+| `event_type` | Enum (`LoginAuditEventType`) | Required — one of `SIGNIN_SUCCESS`, `SIGNIN_FAILURE`, `LOGOUT_SUCCESS`, `LOGOUT_FAILURE` (BR-23) |
+| `email` | String | Required — normalized lowercase (BR-25), as submitted, even when it does not match any account |
+| `user_id` | UUID (nullable) | Foreign key → User — populated whenever the event resolves to a real account; null only for `SIGNIN_FAILURE` where the email matches no account (BR-26) |
+| `ip_address` | String | Required — client IP as resolved by the existing `get_remote_address` mechanism |
+| `occurred_at` | Timestamp | Set on creation, immutable |
+
+**Relationship**: `User (0..1) ──── (0..N) LoginAuditLog` — a `LoginAuditLog` row may reference zero or one `User` (nullable FK); a `User` may have any number of associated audit rows. No cascade-delete behavior is designed (account deletion remains out of scope, per the base `User` entity's relationship notes).
+
+**Retention**: Indefinite — no cleanup/archival logic exists in this scope (NFR-10).

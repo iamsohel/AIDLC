@@ -176,8 +176,53 @@ This increment adds a `date_of_birth` field to `User`, a daily APScheduler-drive
 
 ---
 
+## Feature Increment: Login Audit Logging (added 2026-08-17)
+
+### Intent Analysis Summary
+
+- **User Request**: "add audit logs for who is login in this system when"
+- **Request Type**: New Feature (brownfield addition to the existing auth-api project) — also completes the "audit-relevant logging of auth events" already called for but not fully implemented under SECURITY-13/14
+- **Scope Estimate**: Multiple components — new data model, new admin endpoint, extension of 3 existing service methods (signin, logout)
+- **Complexity Estimate**: Moderate — no new external dependencies, but touches security-sensitive code (login flow) and must not weaken BR-4's no-enumeration guarantee
+- **Requirements Depth**: Standard
+
+### Functional Requirements
+
+#### FR-15: Login Audit Event Capture
+- Every signin attempt (success or failure) and every logout produces exactly one audit record
+- Event types: `SIGNIN_SUCCESS`, `SIGNIN_FAILURE`, `LOGOUT_SUCCESS`, `LOGOUT_FAILURE` (refined in Functional Design — logout is split success/failure for symmetry with signin, same treatment as an invalid/expired token on the existing logout flow)
+- Captured fields: event type, submitted/normalized email, resolved `user_id` (nullable — populated when the event resolves to a real user; null for a `SIGNIN_FAILURE` where no account matches), client IP address (via the same `get_remote_address` mechanism already used for rate limiting), timestamp
+- For `SIGNIN_FAILURE`: only a generic failure marker is recorded (no distinction between "wrong password" and "unknown email"), preserving BR-4's no-enumeration guarantee — the audit record's internal `user_id` (nullable) is visible only to admins via FR-16, never to the caller, so this doesn't reopen the enumeration channel BR-4 closes for the HTTP response
+
+#### FR-16: Admin Login Audit Endpoint
+- Endpoint: `GET /admin/audit/logins`
+- Requires admin authorization (reuses the existing `get_current_admin_user` dependency, same pattern as the existing `/admin/users` routes)
+- Supports pagination (`limit`/`offset`, same convention as `GET /admin/users`)
+- Returns audit records: event type, email, user_id (nullable), IP address, timestamp
+
+#### FR-17: Dual Recording (Data Capture Method)
+- Each audit event is both persisted to a new database table AND emitted as a structured log line (reusing the existing JSON logging + request-ID correlation already configured) — the DB table is the source of truth for the admin endpoint (FR-16); the log line provides real-time visibility without querying the DB
+
+### Non-Functional Requirements
+
+#### NFR-10: Retention
+- Indefinite retention — no cleanup/archival logic in this scope, consistent with the project's local-dev/demo scope (no Resiliency Baseline, no scheduled maintenance jobs beyond the existing Birthday Wish Email scheduler)
+
+#### NFR-11: Security
+- No plaintext password, token, or reset-code values are ever included in an audit record or its corresponding log line (SECURITY-03)
+- The admin endpoint (FR-16) is deny-by-default, admin-only (SECURITY-08), consistent with existing `/admin/*` routes
+- Audit record creation must not introduce a new timing or enumeration side-channel in the HTTP response itself — only the response behavior already governed by BR-4 is caller-visible; the richer internal record is admin-only
+
+### Summary (Feature Increment)
+
+This increment adds a `LoginAuditLog` table and `GET /admin/audit/logins` endpoint, capturing every signin success, signin failure, and logout as both a DB record (email, nullable user_id, IP, timestamp, event type) and a structured log line — with indefinite retention and no weakening of BR-4's no-enumeration guarantee.
+
+---
+
 ## Summary
 
 This is a self-contained FastAPI authentication service (signup, signin, token refresh, logout, forgot-password, reset-password) backed by PostgreSQL, using bcrypt password hashing and JWT access/refresh tokens. It runs locally via uvicorn with no containerization. The Security Baseline extension is fully enforced given this is a credentials-handling system; Property-Based Testing is partially enforced for round-trip/invariant-heavy logic (hashing, JWT); the Resiliency Baseline was declined as out of scope for a local-dev project.
 
 **Feature Increment (2026-08-17)**: A daily Birthday Wish Email job was added — see "Feature Increment: Birthday Wish Email" above for FR-10..FR-14 and NFR-6..NFR-9.
+
+**Feature Increment (2026-08-17)**: Login Audit Logging was added — see "Feature Increment: Login Audit Logging" above for FR-15..FR-17 and NFR-10..NFR-11.
