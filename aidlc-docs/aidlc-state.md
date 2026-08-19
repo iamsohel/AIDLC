@@ -145,4 +145,4 @@
 ### Current Status (Increment)
 
 - **Current Stage**: Build and Test — complete
-- **Next Stage**: N/A — PR #3 (https://github.com/iamsohel/AIDLC/pull/3, `feature/tasks-crud` → `feature/login-audit-logging`, stacked on the still-open PR #2, which is itself stacked on the still-open PR #1). PRGATE-01 cleared at 100% (134/134) with no override needed. PRGATE-02/03 not yet run.
+- **Next Stage**: N/A — PR #3 (https://github.com/iamsohel/AIDLC/pull/3, `feature/tasks-crud` → `feature/login-audit-logging`, stacked on the still-open PR #2, which is itself stacked on the still-open PR #1). PRGATE-01 cleared at 100% (134/134, later 136/136) with no override needed. PRGATE-02 (4 findings — 1 Medium, 3 Low) and PRGATE-03 (clean, 0 findings) both run and resolved 2026-08-19 — see `pr-review-3.md`/`security-review-3.md`. Ready for merge once PR #2 merges (base branch dependency).

@@ -175,6 +175,31 @@ async def test_delete_by_neither_assignee_nor_admin_raises_forbidden(db_session:
 
 
 @pytest.mark.asyncio
+async def test_task_with_since_deleted_assignee_still_reads_and_admin_updates_normally(
+    db_session: AsyncSession,
+) -> None:
+    """BR-35: a since-soft-deleted assignee's stale assignee_id is not re-validated
+    on an update that doesn't touch assignee_id; the task keeps reading/updating
+    normally via an admin (the deleted assignee itself can no longer authenticate)."""
+    assignee = await _create_user(db_session, "svc-task-13@example.com")
+    admin = await _create_user(db_session, "svc-task-13-admin@example.com", is_admin=True)
+    service = TaskService(db_session)
+    task = await service.create(
+        "Task", None, TaskStatus.TODO, date(2026, 1, 1), date(2026, 1, 5), assignee.id
+    )
+
+    await UserRepository(db_session).soft_delete(assignee.id)
+    await db_session.commit()
+
+    fetched = await service.get(task.id)
+    assert fetched.assignee_id == assignee.id
+
+    updated = await service.update(task.id, admin, status=TaskStatus.DONE)
+    assert updated.status == TaskStatus.DONE
+    assert updated.assignee_id == assignee.id
+
+
+@pytest.mark.asyncio
 async def test_delete_nonexistent_task_raises_not_found(db_session: AsyncSession) -> None:
     other = await _create_user(db_session, "svc-task-12@example.com")
     service = TaskService(db_session)

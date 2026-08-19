@@ -182,7 +182,7 @@
 ## TaskService
 | Method | Signature | Purpose |
 |---|---|---|
-| `create` | `async def create(current_user: User, name: str, description: str \| None, status: TaskStatus, start_date: date, end_date: date, assignee_id: UUID) -> Task` | Validate assignee + date range (FR-18, FR-22), persist |
+| `create` | `async def create(name: str, description: str \| None, status: TaskStatus, start_date: date, end_date: date, assignee_id: UUID) -> Task` | Validate assignee + date range (FR-18, FR-22), persist — no `current_user` param since `create` has no authorization check (any authenticated caller may create, per BR-31) |
 | `list` | `async def list(limit: int, offset: int) -> tuple[list[Task], int]` | Paginated, unrestricted read (FR-20) |
 | `get` | `async def get(task_id: UUID) -> Task` | Single-task unrestricted read; raises not-found (FR-20) |
 | `update` | `async def update(task_id: UUID, current_user: User, **fields) -> Task` | Fetch, enforce assignee-or-admin (FR-21), re-validate changed fields, persist |

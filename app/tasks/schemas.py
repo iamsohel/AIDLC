@@ -11,6 +11,8 @@ from app.tasks.models import TaskStatus
 
 
 class TaskCreateRequest(BaseModel):
+    model_config = {"str_strip_whitespace": True}
+
     name: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
     status: TaskStatus
@@ -20,6 +22,8 @@ class TaskCreateRequest(BaseModel):
 
 
 class TaskUpdateRequest(BaseModel):
+    model_config = {"str_strip_whitespace": True}
+
     name: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
     status: TaskStatus | None = None

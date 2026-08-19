@@ -97,6 +97,18 @@ async def test_create_task_unknown_assignee_returns_422(client: AsyncClient) -> 
 
 
 @pytest.mark.asyncio
+async def test_create_task_whitespace_only_name_returns_422(client: AsyncClient) -> None:
+    """BR-29: name must be non-empty after trimming."""
+    token, user_id = await _signup_and_signin(client, "task-blank-name@example.com")
+    payload = _task_payload(user_id)
+    payload["name"] = "   "
+
+    response = await client.post("/tasks", json=payload, headers=_auth_headers(token))
+
+    assert response.status_code == 422, response.text
+
+
+@pytest.mark.asyncio
 async def test_create_task_invalid_status_returns_422(client: AsyncClient) -> None:
     token, user_id = await _signup_and_signin(client, "task-bad-status@example.com")
     payload = _task_payload(user_id)

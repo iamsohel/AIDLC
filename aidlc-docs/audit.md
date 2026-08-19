@@ -777,4 +777,16 @@
 **User Response**: "create PR"
 **AI Response**: "PRGATE-01 checked: full suite 134/134 passing (100%), no known failures — clears the 80% threshold with no override needed. Branched feature/tasks-crud off feature/login-audit-logging (stacked, since PR #2 is still open/unmerged), committed all Tasks CRUD files (48 files, excluding two unrelated untracked PR #1 review docs that were incidentally present in the working tree), pushed, and opened PR #3 (https://github.com/iamsohel/AIDLC/pull/3, base=feature/login-audit-logging, head=feature/tasks-crud)."
 **Context**: PR Readiness Gate extension, Tasks CRUD increment. PRGATE-01 passed. PRGATE-02 (independent quality review) and PRGATE-03 (independent security review) not yet run — awaiting user request.
+
+## PR Readiness Gate — Tasks CRUD — PRGATE-02/03 Run
+**Timestamp**: 2026-08-19T09:45:00Z
+**User Response**: "yes run"
+**AI Response**: "Spawned two fresh, context-independent reviewer subagents (general-purpose, no access to this session) against `git diff origin/feature/login-audit-logging...origin/feature/tasks-crud`. PRGATE-02 (vs. requirements.md/business-rules.md): 4 findings (1 Medium — whitespace-only task names pass validation, violating BR-29; 3 Low — 2 missing test cases for BR-29/BR-35, 2 doc/count mismatches). PRGATE-03 (vs. SECURITY-01..15): CLEAN, 0 findings — authorization ordering (not-found before 403), IDOR resistance, parameterized queries, and error-message hygiene all verified compliant."
+**Context**: PRGATE-02/03 review reports saved as `aidlc-docs/construction/auth-api/code/pr-review-3.md` and `security-review-3.md`. Gate: awaiting user decision on the 4 PRGATE-02 findings.
+
+## PR Readiness Gate — Tasks CRUD — PRGATE-02 Findings Resolved
+**Timestamp**: 2026-08-19T09:52:00Z
+**User Response**: "Fix all now (Recommended)" (via AskUserQuestion)
+**AI Response**: "Fixed all 4 findings: (1) added `str_strip_whitespace=True` to `TaskCreateRequest`/`TaskUpdateRequest` so whitespace-only names are rejected per BR-29; (2) added `test_create_task_whitespace_only_name_returns_422` and `test_task_with_since_deleted_assignee_still_reads_and_admin_updates_normally` (BR-35 coverage); (3) corrected `tasks-summary.md`'s test counts; (4) corrected `component-methods.md`'s `TaskService.create` documented signature to match the actual implementation (no `current_user` param). Full suite re-run: 136/136 passing (100%). Both review docs updated in-place with a Resolution section. Committed and pushed to PR #3."
+**Context**: PRGATE-02 findings resolved; PRGATE-03 was already clean. Both gates now satisfied for PR #3. Merge still blocked on PR #2 (base branch dependency), not on this project's own gates.
 **Context**: Code Generation stage (unit: auth-api, increment: Tasks CRUD), CONSTRUCTION phase. Gate: awaiting user approval before Build and Test.
