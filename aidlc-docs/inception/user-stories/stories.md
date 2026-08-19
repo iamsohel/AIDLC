@@ -120,6 +120,90 @@
 
 ---
 
+## US-8: Create Task
+**Traces to**: FR-18, FR-19, FR-22
+
+**As an** Account Holder,
+**I want** to create a task with a name, status, start date, end date, and an assignee,
+**so that** I can track a piece of work and clearly assign accountability for it.
+
+### Acceptance Criteria
+- **Given** I provide a name, status (one of `TODO`/`IN_PROGRESS`/`DONE`/`CANCELLED`), `start_date`, `end_date` (on or after `start_date`), and an `assignee_id` referencing an existing, non-deleted user, **when** I submit task creation, **then** the task is created and I receive its full representation including a generated id.
+- **Given** I omit the name, status, `start_date`, `end_date`, or `assignee_id`, **when** I submit task creation, **then** I receive a validation error and no task is created.
+- **Given** I provide an `end_date` earlier than `start_date`, **when** I submit task creation, **then** I receive a validation error and no task is created.
+- **Given** I provide an `assignee_id` that does not correspond to an existing, non-deleted user, **when** I submit task creation, **then** I receive a validation error and no task is created.
+- **Given** I provide an unsupported status value, **when** I submit task creation, **then** I receive a validation error and no task is created.
+- **Given** I omit `description`, **when** I submit task creation, **then** the task is created with a null description — the only optional field.
+
+**INVEST check**: Independent · Negotiable (status set is fixed by this project, not user-configurable) · Valuable (core capability) · Estimable · Small (single endpoint) · Testable.
+
+---
+
+## US-9: List Tasks
+**Traces to**: FR-20
+
+**As an** Account Holder,
+**I want** to list tasks with pagination,
+**so that** I can see outstanding work without needing to already know individual task ids.
+
+### Acceptance Criteria
+- **Given** tasks exist, **when** I request the task list, **then** I receive a paginated response (items, total, limit, offset) containing tasks regardless of who created them or who they're assigned to.
+- **Given** I supply `limit`/`offset` query parameters, **when** I request the task list, **then** exactly that page of results is returned, same convention as `GET /admin/users`.
+- **Given** I am authenticated but hold no special role with respect to any task, **when** I request the task list, **then** I still receive the full list — reading tasks has no per-task restriction (FR-20).
+
+**INVEST check**: Independent · Negotiable · Valuable · Estimable · Small · Testable.
+
+---
+
+## US-10: Get Task
+**Traces to**: FR-20
+
+**As an** Account Holder,
+**I want** to retrieve a single task by id,
+**so that** I can view its full details.
+
+### Acceptance Criteria
+- **Given** a task with the given id exists, **when** I request it, **then** I receive its full representation (name, description, status, start_date, end_date, assignee_id).
+- **Given** no task with the given id exists, **when** I request it, **then** I receive a not-found error.
+
+**INVEST check**: Independent · Negotiable · Valuable · Estimable · Small · Testable.
+
+---
+
+## US-11: Update Task
+**Traces to**: FR-18, FR-21, FR-22
+
+**As an** Account Holder who is either the task's current assignee or an administrator,
+**I want** to update a task's fields,
+**so that** I can correct or progress its details as work happens.
+
+### Acceptance Criteria
+- **Given** I am the task's current assignee, **when** I update any combination of name/description/status/start_date/end_date/assignee_id, **then** the change is applied and reflected in the response.
+- **Given** I am an administrator but not the task's current assignee, **when** I update the task, **then** the change is applied identically to the assignee case.
+- **Given** I am authenticated but am neither the task's current assignee nor an administrator, **when** I attempt to update the task, **then** I receive an authorization error and no field changes.
+- **Given** my update would result in `end_date` earlier than `start_date` (using whichever of the two I'm not changing as-is), **when** I submit the update, **then** I receive a validation error and no change is applied.
+- **Given** my update sets a new `assignee_id` that does not reference an existing, non-deleted user, **when** I submit the update, **then** I receive a validation error and no change is applied.
+
+**INVEST check**: Independent · Negotiable · Valuable · Estimable · Small · Testable.
+
+---
+
+## US-12: Delete Task
+**Traces to**: FR-21
+
+**As an** Account Holder who is either the task's current assignee or an administrator,
+**I want** to permanently delete a task,
+**so that** I can remove work that is no longer relevant.
+
+### Acceptance Criteria
+- **Given** I am the task's current assignee, **when** I delete the task, **then** the row is permanently removed and a subsequent retrieval by id returns not-found.
+- **Given** I am an administrator but not the task's current assignee, **when** I delete the task, **then** the deletion succeeds identically to the assignee case.
+- **Given** I am authenticated but am neither the task's current assignee nor an administrator, **when** I attempt to delete the task, **then** I receive an authorization error and the task is not removed.
+
+**INVEST check**: Independent · Negotiable · Valuable · Estimable · Small · Testable.
+
+---
+
 ## Traceability Summary
 
 | Story | Functional Requirement(s) | Persona |
@@ -131,5 +215,10 @@
 | US-5 Reset Password | FR-5, FR-9 | Account Holder |
 | US-6 Get Current User | FR-6 | Account Holder |
 | US-7 Logout | FR-7 | Account Holder |
+| US-8 Create Task | FR-18, FR-19, FR-22 | Account Holder |
+| US-9 List Tasks | FR-20 | Account Holder |
+| US-10 Get Task | FR-20 | Account Holder |
+| US-11 Update Task | FR-18, FR-21, FR-22 | Account Holder |
+| US-12 Delete Task | FR-21 | Account Holder |
 
-No requirement (FR-1 through FR-9) is without a corresponding story; no story exists without a traceable requirement.
+No requirement among FR-1..FR-9 (original auth-api) or FR-18..FR-22 (Tasks CRUD) is without a corresponding story; no story exists without a traceable requirement. FR-10..FR-17 (Birthday Wish Email, Login Audit Logging) have no stories by design — those increments' User Stories stage was assessed and skipped (single-behavior/single-persona, no distinct user-facing workflow to narrate).

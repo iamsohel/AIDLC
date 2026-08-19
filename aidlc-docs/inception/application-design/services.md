@@ -125,3 +125,47 @@ Per application-design-plan-login-audit.md Q2=A, this increment introduces a sec
 1. `get_current_admin_user` dependency resolves and authorizes the caller (same as every other `/admin/*` route)
 2. `AuditLogService.list_events(limit, offset)` → `LoginAuditLogRepository.list_recent` + `count`
 3. Return paginated response, same shape convention as `GET /admin/users`
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-18)
+
+Per application-design-plan-tasks.md Q2=A, `TaskService` owns the assignee-or-admin authorization check itself (fetch-then-check) rather than a router-level dependency — the first orchestrator in this project whose authorization logic depends on a specific fetched resource, not just the caller's identity/role.
+
+## TaskService
+
+**Definition**: The sole business-logic orchestration component for the `tasks` feature. Every `/tasks` route delegates directly to one `TaskService` method.
+
+**Responsibilities**:
+- Own all business rules from `requirements.md` (FR-18 through FR-22)
+- Coordinate `TaskRepository` (task persistence) and `UserRepository` (assignee existence/non-deleted validation)
+- Enforce the assignee-or-admin rule on mutation (FR-21) — the only cross-cutting security behavior specific to this feature
+
+### Orchestration Patterns (per endpoint)
+
+**Create** (`TaskRouter.create_task` → `TaskService.create`):
+1. `UserRepository.get_by_id(assignee_id)` → raise a validation error if missing or soft-deleted (FR-18)
+2. Validate `end_date >= start_date` (FR-22) → raise a validation error otherwise
+3. `TaskRepository.create`
+4. Return the created task's full representation
+
+**List** (`TaskRouter.list_tasks` → `TaskService.list`):
+1. `TaskRepository.list_paginated(limit, offset)` + `count` — no authorization beyond authentication (FR-20)
+2. Return paginated response, same shape convention as `GET /admin/users`/`GET /admin/audit/logins`
+
+**Get** (`TaskRouter.get_task` → `TaskService.get`):
+1. `TaskRepository.get_by_id` → raise not-found if missing
+2. Return the task's full representation — no authorization beyond authentication (FR-20)
+
+**Update** (`TaskRouter.update_task` → `TaskService.update`):
+1. `TaskRepository.get_by_id` → raise not-found if missing
+2. Check `current_user.id == task.assignee_id or current_user.is_admin` → raise an authorization error otherwise (FR-21)
+3. If `assignee_id` is being changed: re-validate via `UserRepository.get_by_id` (same rule as create)
+4. If either date is being changed: re-validate `end_date >= start_date` using the resulting values
+5. `TaskRepository.update`
+6. Return the updated task's full representation
+
+**Delete** (`TaskRouter.delete_task` → `TaskService.delete`):
+1. `TaskRepository.get_by_id` → raise not-found if missing
+2. Check `current_user.id == task.assignee_id or current_user.is_admin` → raise an authorization error otherwise (FR-21)
+3. `TaskRepository.delete` (hard delete, per FR-21)

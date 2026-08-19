@@ -16,10 +16,13 @@ from app.auth.exceptions import (
     EmailAlreadyInUseError,
     EmailAlreadyRegisteredError,
     ForbiddenError,
+    InvalidAssigneeError,
     InvalidCredentialsError,
+    InvalidDateRangeError,
     InvalidOrExpiredResetTokenError,
     InvalidOrExpiredTokenError,
     PasswordPolicyError,
+    TaskNotFoundError,
     UserAlreadyDeactivatedError,
     UserNotFoundError,
 )
@@ -37,6 +40,9 @@ _STATUS_BY_EXCEPTION: dict[type[Exception], int] = {
     EmailAlreadyInUseError: status.HTTP_409_CONFLICT,
     UserNotFoundError: status.HTTP_404_NOT_FOUND,
     UserAlreadyDeactivatedError: status.HTTP_409_CONFLICT,
+    TaskNotFoundError: status.HTTP_404_NOT_FOUND,
+    InvalidAssigneeError: status.HTTP_422_UNPROCESSABLE_ENTITY,
+    InvalidDateRangeError: status.HTTP_422_UNPROCESSABLE_ENTITY,
 }
 
 _GENERIC_MESSAGE_BY_EXCEPTION: dict[type[Exception], str] = {
@@ -49,6 +55,9 @@ _GENERIC_MESSAGE_BY_EXCEPTION: dict[type[Exception], str] = {
     EmailAlreadyInUseError: "This email is already registered.",
     UserNotFoundError: "User not found.",
     UserAlreadyDeactivatedError: "This user is already deactivated.",
+    TaskNotFoundError: "Task not found.",
+    InvalidAssigneeError: "Assignee must be an existing, active user.",
+    InvalidDateRangeError: "End date must be on or after the start date.",
 }
 
 

@@ -102,3 +102,51 @@ uv run pytest tests/auth/test_signin.py tests/audit/test_admin_audit_router.py -
 ### Verify Service Interactions (addition)
 - **Test Scenarios**: Scenario 5 and 6 above
 - **Expected Results**: All pass; audit rows are written via `AuditLogService`'s independent DB session (visible to the test's own `db_session` fixture since both point at the same Postgres test database, per read-committed isolation)
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-19)
+
+## Purpose (addition)
+Verify all 5 `/tasks` endpoints enforce authentication, validation (BR-29, BR-30, BR-32), and assignee-or-admin authorization (BR-32) correctly end-to-end, and that not-found precedes authorization for update/delete (BR-32).
+
+## Test Scenarios (addition)
+
+### Scenario 7: Task CRUD Happy Path
+- **Description**: Create a task, list it, get it by id, update it (as assignee), delete it (as assignee)
+- **Setup**: Same as Scenario 1, plus a second signed-up test user to act as assignee where needed
+- **Test Steps**: Already automated — `tests/tasks/test_task_router.py` happy-path tests for all 5 endpoints
+- **Expected Results**: `POST /tasks` → `201`; `GET /tasks` → `200` with paginated list; `GET /tasks/{id}` → `200`; `PATCH /tasks/{id}` → `200` with only provided fields changed; `DELETE /tasks/{id}` → `200`/`204` acknowledgment
+- **Cleanup**: Handled automatically by the `db_session`/`client` fixtures
+
+### Scenario 8: Task Validation Failures
+- **Description**: Reject an unknown/deleted assignee, an invalid status value, and `end_date < start_date`
+- **Setup**: Same as Scenario 7
+- **Test Steps**: Already automated — validation-failure tests in `tests/tasks/test_task_router.py` (bad status, bad date range, unknown assignee, on both create and update)
+- **Expected Results**: All return `422`, no DB write occurs
+- **Cleanup**: N/A — no successful write to clean up
+
+### Scenario 9: Task Authorization Matrix
+- **Description**: `PATCH`/`DELETE /tasks/{id}` succeed for the assignee or an admin, fail with `403` for any other authenticated user, and a missing task returns `404` before the authorization check runs
+- **Setup**: Same as Scenario 7, plus an admin-promoted test user (same bypass pattern as `tests/users/test_admin.py`)
+- **Test Steps**: Already automated — authorization-matrix tests in `tests/tasks/test_task_router.py` and `tests/tasks/test_task_service.py`
+- **Expected Results**: Assignee → success; admin (non-assignee) → success; neither → `403`; nonexistent task id → `404` regardless of caller
+- **Cleanup**: Handled automatically by test fixtures
+
+### Scenario 10: Unauthenticated Access Rejected
+- **Description**: Every `/tasks` route rejects a request with no/invalid bearer token
+- **Setup**: Same as Scenario 7, no auth header sent
+- **Test Steps**: Already automated — unauthenticated tests in `tests/tasks/test_task_router.py` (one per route)
+- **Expected Results**: `401` on all 5 endpoints
+- **Cleanup**: N/A
+
+## Run Integration Tests (addition)
+
+### Execute
+```bash
+uv run pytest tests/tasks/test_task_router.py -v
+```
+
+### Verify Service Interactions (addition)
+- **Test Scenarios**: Scenario 7-10 above
+- **Expected Results**: All 15 tests pass; authorization decisions are made inside `TaskService` (not a router dependency, per Application Design Q2=A) and are exercised identically whether reached via the router or directly via `test_task_service.py`

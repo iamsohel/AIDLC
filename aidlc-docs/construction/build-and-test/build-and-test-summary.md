@@ -93,3 +93,51 @@
 ### Next Steps
 - This increment: PRGATE-01 clears cleanly (100%, no override needed) — proceed to PR creation
 - Whole unit: resume/complete the original SCRUM-16..44 Code Generation, then run a full-unit Build and Test pass before considering Operations
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-19)
+
+**Scope**: This section covers the **Tasks CRUD** increment only — the first multi-persona/role-differentiated increment in this project (assignee-or-admin authorization). As with prior increments, the `auth-api` unit as a whole remains not yet ready for Operations pending the separately in-progress SCRUM-16..44 work.
+
+### Build Status
+- **Build Tool**: `uv` (Python 3.12) — no new dependencies
+- **Build Status**: Success — `uv sync` unaffected; `alembic upgrade head` applies the new `task` table (with FK to `user.id`) cleanly
+- **Build Artifacts**: None beyond `.venv`
+
+### Test Execution Summary
+
+#### Unit Tests
+- **This increment**: 18 tests — `test_task_repository.py` (6), `test_task_service.py` (12)
+- **Passed**: 18 / **Failed**: 0
+- **Status**: Pass
+
+#### Integration Tests
+- **Test Scenarios**: 4 (Scenario 7-10 in `integration-test-instructions.md`) — happy path, validation failures, authorization matrix, unauthenticated access — all covered by `tests/tasks/test_task_router.py` (15 tests)
+- **Passed**: 15 / **Failed**: 0
+- **Status**: Pass
+
+#### Performance Tests
+- **Status**: N/A — inherits the project-wide no-formal-target scope; no index beyond the FK/PK on `Task.assignee_id` was added, per NFR Requirements Q1=B (list volume assumed low, consistent with the rest of this local-dev/demo-scope project)
+
+#### Additional Tests
+- **Contract Tests**: N/A — single monolithic service
+- **Security Tests**: Not separately exercised beyond PRGATE-03 (to run before merge, if/when this increment is PR'd) — authorization is enforced inside `TaskService` (not bypassable via the router, since it's checked identically whichever way the code path is reached), covered by the authorization-matrix tests above; all 5 routes require `get_current_user` (SECURITY-08), covered by the unauthenticated-access tests
+- **E2E Tests**: N/A — no new HTTP surface beyond the 5 new `/tasks` routes, all covered by integration tests above
+
+### Full Suite Result (Whole Repository, as of this increment)
+- **Total**: 134 tests
+- **Passed**: 134
+- **Failed**: 0
+- **Pass rate**: 100% — clears the PR Readiness Gate's 80% threshold (PRGATE-01) with no exceptions
+
+**Note (2026-08-19)**: Two pre-existing, unrelated flaky "most-recent-first ordering" tests (one new to this increment, `test_task_repository.py::test_list_paginated_orders_most_recently_created_first`; one carried over from Login Audit Logging, `test_login_audit_repository.py::test_list_recent_orders_most_recent_first`) were discovered via full-suite background runs and fixed during this increment's Code Generation, before this Build and Test stage began — see `aidlc-docs/construction/auth-api/code/tasks-summary.md` for detail. Both were test-determinism fixes only; no application behavior changed.
+
+### Overall Status
+- **Build**: Success
+- **This Increment's Tests**: Pass (33/33 new: 18 unit + 15 integration)
+- **Ready for Operations**: **No, not as a whole unit** — the `auth-api` unit's original SCRUM-16..44 Code Generation (signup/signin/refresh/forgot-password/reset-password/deactivation) is still separately in progress. This increment itself is code-complete and tested, and the full suite is green.
+
+### Next Steps
+- This increment: PRGATE-01 clears cleanly (100%, no override needed) — awaiting user decision on PR creation
+- Whole unit: resume/complete the original SCRUM-16..44 Code Generation, then run a full-unit Build and Test pass before considering Operations

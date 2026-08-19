@@ -232,3 +232,44 @@ Per application-design-plan-login-audit.md: Q1=B (new `app/audit/` package, sepa
 **Added Responsibilities**:
 - `signin`: on both the success path and the generic-failure path (BR-4), call `AuditLogService.record` — `SIGNIN_SUCCESS` with the resolved `user_id`; `SIGNIN_FAILURE` with `user_id` populated if the email matched a real account (wrong password) or `None` if it didn't (unknown email) — this internal distinction is admin-only (FR-15/NFR-11) and never reaches the HTTP response, which stays byte-identical across both failure cases per BR-4
 - `logout`: call `AuditLogService.record` with `LOGOUT` after successfully revoking the refresh token
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-18)
+
+Per application-design-plan-tasks.md: Q1=A (new `app/tasks/` package, matching the established single-package-per-domain convention), Q2=A (the assignee-or-admin authorization check lives inside `TaskService`, not a router dependency — matches this project's existing precedent of services owning their own authorization checks).
+
+### 18. TaskRouter
+**Purpose**: HTTP API layer for the 5 task CRUD endpoints.
+
+**Responsibilities**:
+- Define routes: `POST /tasks`, `GET /tasks`, `GET /tasks/{task_id}`, `PATCH /tasks/{task_id}`, `DELETE /tasks/{task_id}`
+- Apply `get_current_user` to every route (deny-by-default, NFR-12) — no additional per-route dependency for the assignee-or-admin check (that lives in `TaskService`, per Q2=A)
+- Translate `TaskService` return values/exceptions into HTTP responses
+- Contains no business logic itself, same thin-router convention as every other router in this project
+
+**Interface**: FastAPI `APIRouter` instance, mounted in `main.py`
+
+---
+
+### 19. TaskService
+**Purpose**: Sole orchestrator for the Tasks CRUD feature — owns all 5 operations directly, same single-orchestrator-per-package pattern as `AuthService`/`UserService`/`AuditLogService`.
+
+**Responsibilities**:
+- `create`: validate the assignee exists and is non-deleted (FR-18), validate `end_date >= start_date` (FR-22), persist via `TaskRepository`
+- `list`/`get`: plain reads, no authorization beyond authentication (FR-20)
+- `update`/`delete`: fetch the task, enforce the assignee-or-admin check (`current_user.id == task.assignee_id or current_user.is_admin`, per Q2=A) before applying any change; `update` re-validates `assignee_id` (if changed) and the date range (if either date changed)
+- Raise domain exceptions on failure (not-found, validation, authorization) — consumed by the existing `GlobalExceptionHandlers`
+
+**Interface**: Plain Python class, instantiated per-request via FastAPI dependency injection (constructor takes `TaskRepository` and `UserRepository` — the latter needed to validate `assignee_id`)
+
+---
+
+### 20. TaskRepository
+**Purpose**: Data access for the new `Task` entity.
+
+**Responsibilities**:
+- CRUD-style access to `Task` rows (create, get-by-id, list-paginated, update, hard-delete)
+- No business logic — pure data access, same repository pattern as `UserRepository`/`LoginAuditLogRepository`
+
+**Interface**: Plain Python class wrapping an async SQLAlchemy session

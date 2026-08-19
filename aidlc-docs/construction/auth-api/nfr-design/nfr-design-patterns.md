@@ -54,3 +54,16 @@ No health-check endpoint added (Q2=B) — strictly the 7 endpoints from `require
 ## Security Patterns (additions)
 - **Audit log line reuses the existing request correlation ID**: because `AuditLogService.record` is called from inside the same request-handling code path as the signin/logout HTTP endpoints, the structured log line it emits automatically picks up the already-bound per-request `request_id` via the existing `contextvars`-backed logging filter (`config.py`) — no new correlation mechanism was needed here, unlike the Birthday job (which has no HTTP request to anchor to and needed its own `job_run_id`)
 - IP resolution (direct connection only, no `X-Forwarded-For` trust), no-plaintext-secrets-in-logs, and admin-only endpoint access: carried unchanged from `nfr-requirements.md`
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-18)
+
+## Reliability / Validation Patterns (additions)
+- **Single validation home for date-range checks**: `end_date >= start_date` (BR-29) is validated inside `TaskService`, not as a Pydantic field/model validator on the request schemas. This is a deliberate departure from the `User.date_of_birth` precedent (a stateless Pydantic `field_validator`, since it only ever compares against "today") — a partial `PATCH` can supply just one of `start_date`/`end_date`, so only the service (which fetches the existing task first and merges) can validate the resulting pair correctly. `TaskService.create` uses the same check for consistency, even though both dates are always present there.
+- **Single validation home for assignee checks**: `assignee_id` existence/non-deleted validation (BR-30) is likewise service-layer-only (it requires a `UserRepository` lookup, which Pydantic validators cannot perform) — used identically by `create` and by `update` when `assignee_id` is present.
+- **Not-found before authorization**: `TaskService.update`/`delete` check task existence before the assignee-or-admin authorization check (BR-32) — a request for a task that doesn't exist always returns not-found, never an authorization error, regardless of caller identity.
+
+## Security Patterns (additions)
+- **Exception → HTTP status mapping**: this codebase keeps a single shared exception module (`app/auth/exceptions.py`, all deriving from `AuthError`) rather than one per package — confirmed by `app/users/`'s own exceptions (`UserNotFoundError`, `EmailAlreadyInUseError`, `UserAlreadyDeactivatedError`) already living there. Tasks CRUD follows the same convention rather than introducing a new per-package exception module: `TaskNotFoundError` (new) → 404, the **existing** `ForbiddenError` (reused as-is, not a new type) → 403 for the assignee-or-admin failure, `InvalidAssigneeError`/`InvalidDateRangeError` (new) → 422. All registered in the existing `_STATUS_BY_EXCEPTION`/`_GENERIC_MESSAGE_BY_EXCEPTION` dicts in `exception_handlers.py` — no new exception handler function needed, since `AuthError` is already the catch-all registered against `handle_auth_exception` (SECURITY-09: no internal details leaked beyond the specific failure category)
+- Deny-by-default authentication (`get_current_user` on every route) and the in-service assignee-or-admin check: carried unchanged from `nfr-requirements.md`

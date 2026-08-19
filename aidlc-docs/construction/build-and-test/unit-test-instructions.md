@@ -56,3 +56,19 @@ uv run pytest tests/audit/test_login_audit_repository.py tests/audit/test_audit_
 
 ### Fix Failing Tests (addition)
 If a login-audit-related test fails, check `app/audit/service.py`'s independent-session logic (NFR Design Q1=A/Q2=A) and `AuthService.signin`'s three audit call sites (unknown email, wrong password, success) first.
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-19)
+
+### Execute This Increment's Unit Tests
+```bash
+uv run pytest tests/tasks/test_task_repository.py tests/tasks/test_task_service.py -v
+```
+
+### Review Test Results
+- **Expected (this increment)**: 18/18 new unit tests pass — 6 in `test_task_repository.py`, 12 in `test_task_service.py`
+- **Full suite, as of this increment**: 134/134 passing (100%) — no known failures. The previously-tracked `test_reset_password_success_updates_password_and_revokes_all_sessions` failure was fixed during the Login Audit Logging increment's PRGATE-01 pass and has stayed fixed. Two additional pre-existing flaky tests (`test_task_repository.py::test_list_paginated_orders_most_recently_created_first` and `tests/audit/test_login_audit_repository.py::test_list_recent_orders_most_recent_first`) were found and fixed during this increment's own Code Generation — both asserted "most-recent-first" ordering after creating rows in a tight loop, relying on wall-clock timestamps that could tie under full-suite load; fixed by constructing rows with explicit, distinct timestamps (test-determinism fix only, no application behavior change)
+
+### Fix Failing Tests (addition)
+If a task-related test fails, check `app/tasks/service.py`'s assignee/date-range validation and assignee-or-admin authorization logic (`_validate_assignee`, `_validate_date_range`, `_check_assignee_or_admin`) first — most business-rule enforcement (BR-29..BR-35) lives there, not in the router or repository.

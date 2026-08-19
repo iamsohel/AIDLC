@@ -164,3 +164,48 @@ AuthRouter returns TokenPair (200) — or GlobalExceptionHandlers returns generi
 
 ### Notes (additions)
 - `AuditLogService.record` is called on the failure path too — it must run (and its DB write must commit) even though `AuthService.signin` is about to raise an exception; this needs explicit sequencing in Code Generation (record before raising, not in a `finally`/exception handler that might not have access to the resolved `user_id`)
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-18)
+
+### Dependency Matrix Additions
+
+| Component | Depends On |
+|---|---|
+| `TaskRouter` | `TaskService`, `get_current_user` (existing dependency) |
+| `TaskService` | `TaskRepository` (new), `UserRepository` (existing — assignee validation, the second cross-package dependency in this codebase after `app.auth` → `app.audit`) |
+| `TaskRepository` | Async SQLAlchemy session (`db.py`), `Task` ORM model |
+
+### Communication Patterns (additions)
+- **TaskRouter → TaskService**: same thin-router-delegates-to-orchestrator pattern as every other router in this project
+- **TaskService → UserRepository**: direct async call, read-only (assignee existence/non-deleted check) — `TaskService` never writes to `User`
+- **Authorization check location**: unlike `get_current_admin_user` (a pure router-level dependency with no resource context), the assignee-or-admin check happens *inside* `TaskService.update`/`delete`, after the task itself has been fetched — this is a new pattern for this codebase (Q2=A), not a router dependency
+
+### Data Flow (illustrative — Update Task)
+
+```
+Client
+  │  PATCH /tasks/{task_id} {...fields...}
+  ▼
+TaskRouter.update_task — get_current_user resolves the caller
+  ▼
+TaskService.update(task_id, current_user, fields)
+  │
+  ├─▶ TaskRepository.get_by_id(task_id) ──▶ Postgres  (404 if missing)
+  │
+  ├─▶ authorization check: current_user.id == task.assignee_id or current_user.is_admin
+  │       (403 if neither — no DB write attempted)
+  │
+  ├─▶ (if assignee_id changing) UserRepository.get_by_id(new_assignee_id) ──▶ Postgres
+  │
+  ├─▶ (if either date changing) validate end_date >= start_date
+  │
+  └─▶ TaskRepository.update(...) ──▶ Postgres
+  ▼
+TaskRouter returns the updated task (200) — or GlobalExceptionHandlers returns 404/403/422
+```
+
+### Notes (additions)
+- This is the second cross-package dependency in the codebase (`app.tasks` → `app.users`, following `app.auth` → `app.audit`) — `TaskService` reads `User` rows but never writes them
+- The assignee-or-admin authorization check is deliberately placed after the not-found check (a missing task returns 404 regardless of caller identity, never 403) — consistent with not leaking existence information beyond what FR-20's unrestricted-read already makes public anyway

@@ -68,3 +68,17 @@ All versions to be pinned exactly in `uv.lock` at Code Generation time (SECURITY
 
 ### Dependency List Additions (for `pyproject.toml`)
 None — this increment introduces no new third-party dependency.
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-18)
+
+| Concern | Decision | Rationale |
+|---|---|---|
+| **Persistence** | Existing async SQLAlchemy/SQLModel session pattern (`db.py`), no new library | `TaskRepository` follows the same shape as `UserRepository`/`LoginAuditLogRepository` |
+| **`assignee_id` indexing** | No additional index beyond the FK constraint itself | Q1=B — local-dev/demo scale (NFR-4); revisit if scope changes |
+| **Rate limiting** | None on `/tasks` endpoints | Q2=A — all endpoints require authentication, so BR-16's anonymous-bot-abuse rationale for `/auth/signup` doesn't apply |
+| **Authorization pattern** | `get_current_user` (existing dependency) for authentication on all routes; assignee-or-admin check implemented inside `TaskService`, not a new dependency | Application Design Q2=A |
+
+### Dependency List Additions (for `pyproject.toml`)
+None — this increment introduces no new third-party dependency.

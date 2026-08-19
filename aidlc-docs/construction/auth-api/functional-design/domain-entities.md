@@ -86,3 +86,26 @@ Represents a single audit record of a signin or logout event (FR-15).
 **Relationship**: `User (0..1) ──── (0..N) LoginAuditLog` — a `LoginAuditLog` row may reference zero or one `User` (nullable FK); a `User` may have any number of associated audit rows. No cascade-delete behavior is designed (account deletion remains out of scope, per the base `User` entity's relationship notes).
 
 **Retention**: Indefinite — no cleanup/archival logic exists in this scope (NFR-10).
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-18)
+
+### Task
+Represents a unit of work assigned to a user (FR-18).
+
+| Field | Type | Constraints |
+|---|---|---|
+| `id` | UUID | Primary key, generated on creation |
+| `name` | String | Required, non-empty, max length 200 |
+| `description` | String (nullable) | Optional, max length 2000 — the only optional field (FR-18) |
+| `status` | Enum (`TaskStatus`) | Required — one of `TODO`, `IN_PROGRESS`, `DONE`, `CANCELLED` |
+| `start_date` | Date | Required |
+| `end_date` | Date | Required — must be on or after `start_date` (BR-29) |
+| `assignee_id` | UUID | Required — foreign key → `User.id`, enforced at the database level (NFR-13); must reference an existing, non-deleted user at write time (BR-30) |
+| `created_at` | Timestamp | Set on creation, immutable |
+| `updated_at` | Timestamp | Updated whenever any field changes |
+
+**No soft-delete field**: unlike `User`, `Task` has no `deleted_at` — deletion is a hard delete (FR-21, BR-34).
+
+**Relationship**: `User (1) ──── (0..N) Task` (as assignee) — a `User` may be the assignee of any number of tasks; a `Task` has exactly one assignee at any point in time (reassignment via update replaces it, never adds a second). If the referenced user is later soft-deleted, the `Task` row itself is not modified — see BR-35.

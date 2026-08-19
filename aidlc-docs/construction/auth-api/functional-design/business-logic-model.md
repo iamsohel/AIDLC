@@ -189,3 +189,73 @@ Admin Login Audit Listing ───► LoginAuditLog (read)
 |---|---|
 | Non-admin/unauthenticated access | Admin Login Audit Listing |
 | Audit write failure (never surfaced to caller, fail-open per BR-24) | Signin, Logout |
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-18)
+
+## Workflow 11: Create Task (FR-18, FR-19, FR-22)
+1. Validate `assignee_id` references an existing, non-deleted user (BR-30) → fail with a validation error if not
+2. Validate `end_date >= start_date` (BR-29) → fail with a validation error if not
+3. Persist the new `Task` row
+4. Return the full task representation
+
+**Inputs**: name, description (optional), status, start_date, end_date, assignee_id
+**Outputs**: `TaskView` (success) | validation error (bad assignee, bad date range, bad status, missing required field)
+**Data touched**: `Task` (insert)
+
+## Workflow 12: List Tasks (FR-20)
+1. Query `Task` rows, paginated (`limit`/`offset`), no filters (BR-31)
+2. Return the page plus total count
+
+**Inputs**: limit, offset
+**Outputs**: `TaskListResponse` (items, total, limit, offset)
+**Data touched**: `Task` (read)
+
+## Workflow 13: Get Task (FR-20)
+1. Look up the `Task` by id → fail with not-found if missing
+2. Return the full task representation — no authorization beyond authentication (BR-31)
+
+**Inputs**: task_id
+**Outputs**: `TaskView` (success) | not-found error
+**Data touched**: `Task` (read)
+
+## Workflow 14: Update Task (FR-18, FR-21, FR-22)
+1. Look up the `Task` by id → fail with not-found if missing (checked before authorization, BR-32)
+2. Check `current_user.id == task.assignee_id OR current_user.is_admin` → fail with an authorization error if neither holds, no change applied
+3. If `assignee_id` is present in the request: validate it references an existing, non-deleted user (BR-30) → fail with a validation error if not
+4. If `start_date` and/or `end_date` is present: validate the resulting pair has `end_date >= start_date` (BR-29, BR-33) → fail with a validation error if not
+5. Apply only the fields present in the request (BR-33); persist
+6. Return the updated task representation
+
+**Inputs**: task_id, any subset of {name, description, status, start_date, end_date, assignee_id}
+**Outputs**: `TaskView` (success) | not-found error | authorization error | validation error
+**Data touched**: `Task` (update)
+
+## Workflow 15: Delete Task (FR-21)
+1. Look up the `Task` by id → fail with not-found if missing (checked before authorization, BR-32)
+2. Check `current_user.id == task.assignee_id OR current_user.is_admin` → fail with an authorization error if neither holds, no change applied
+3. Hard-delete the row (BR-34)
+4. Return a generic deletion acknowledgement
+
+**Inputs**: task_id
+**Outputs**: generic acknowledgement (success) | not-found error | authorization error
+**Data touched**: `Task` (delete)
+
+## Cross-Cutting Data Flow Summary (addition)
+```
+Create Task ──────► User (read: assignee validation) + Task (insert)
+List Tasks ────────► Task (read)
+Get Task ──────────► Task (read)
+Update Task ───────► Task (read, update) [+ User (read: assignee validation) if assignee_id changing]
+Delete Task ───────► Task (read, delete)
+```
+
+## Error Taxonomy (addition)
+| Business Failure | Triggering Workflows |
+|---|---|
+| Invalid/missing required field, bad status value | Create Task |
+| `end_date` earlier than `start_date` | Create Task, Update Task |
+| Unknown or deleted assignee | Create Task, Update Task |
+| Task not found | Get Task, Update Task, Delete Task |
+| Caller is neither the task's assignee nor an admin | Update Task, Delete Task |

@@ -63,3 +63,18 @@ Applies `alembic/versions/8ebd01839181_add_login_audit_log_table.py` (creates `l
 
 ### Verify Build Success (addition)
 No new startup log line — the audit subsystem has no scheduler/background process of its own; it activates per-request as part of the existing signin flow.
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-18)
+
+No new dependencies, environment variables, or system requirements — reuses the existing DB connection, authentication, and exception-handling infrastructure.
+
+### Additional Migration
+```bash
+uv run alembic upgrade head
+```
+Applies `alembic/versions/1b1a7b4cbb16_add_task_table.py` (creates `task` with a FK to `user.id`, no index beyond the FK/PK).
+
+### Verify Build Success (addition)
+No new startup log line — `/tasks` activates per-request like every other router, no scheduler/background process of its own.

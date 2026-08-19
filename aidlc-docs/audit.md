@@ -651,3 +651,124 @@
 - [Low, SECURITY-14] No tamper-evidence/alerting on audit trail — accepted as a logged follow-up, not a merge blocker (local-dev/demo scope, NFR-4).
 **Result**: Full suite 101/101 passing. Both review reports updated in-place with a "Resolution" section.
 **Context**: PRGATE-02/03 (unit: auth-api, PR #2, Login Audit Logging). All findings triaged — ready for commit/push/merge.
+
+## Requirements Analysis — Tasks CRUD — Plan Created
+**Timestamp**: 2026-08-18T02:40:00Z
+**User Request**: "add tasks crud application. only task name, description, status , start and end date. assignee. which is linked to user table."
+**AI Response**: "Created requirement-verification-questions-tasks.md with 6 questions: (1) allowed status values, (2) CRUD authorization model, (3) whether assignee is required at creation, (4) start/end date validation, (5) listing filters vs plain pagination, (6) hard vs soft delete."
+**Context**: Requirements Analysis stage, new feature increment: Tasks CRUD. INCEPTION phase (per-increment). Gate: awaiting answers.
+
+## Requirements Analysis — Tasks CRUD — Answers Received & requirements.md Updated
+**Timestamp**: 2026-08-18T02:50:00Z
+**Answers**: Q1=B (status: TODO/IN_PROGRESS/DONE/CANCELLED), Q2=B (any authenticated user creates/reads; only assignee or admin updates/deletes), Q3=A (assignee required at creation, must be existing non-deleted user), Q4=A (start_date/end_date both required, end >= start), Q5=A (plain pagination only), Q6=A (hard delete)
+**AI Response**: "Updated requirements.md with 'Feature Increment: Tasks CRUD' section — FR-18 (data model), FR-19 (creation), FR-20 (listing/retrieval), FR-21 (update/deletion, assignee-or-admin authorization), FR-22 (date validation), NFR-12 (authorization), NFR-13 (data integrity/FK enforcement). No contradictions found in the answers."
+**Context**: Requirements Analysis stage, new feature increment: Tasks CRUD. Gate: awaiting user approval before proceeding to User Stories/Workflow Planning.
+
+## User Stories — Tasks CRUD — Assessment & Plan Created
+**Timestamp**: 2026-08-18T03:00:00Z
+**Assessment**: Execute User Stories = Yes (see user-stories-assessment-tasks.md) — first increment with a non-admin, non-plain-user role (task assignee) getting elevated mutation rights, and first increment where an Administrator persona becomes user-story-relevant.
+**AI Response**: "Created story-generation-plan-tasks.md with 2 questions: (1) persona strategy (reuse Account Holder only vs add Administrator vs add both Task Assignee and Administrator), (2) story breakdown granularity (5 stories, one per endpoint, vs 4 stories combining the two read endpoints)."
+**Context**: User Stories stage (Planning), new feature increment: Tasks CRUD. Gate: awaiting answers.
+
+## User Stories — Tasks CRUD — Answers Received & Stories Generated
+**Timestamp**: 2026-08-18T03:10:00Z
+**Answers**: Q1=A (reuse existing "Account Holder" persona, no new personas — assignee/admin distinctions captured in acceptance criteria), Q2=A (5 stories, one per endpoint)
+**AI Response**: "Generated stories.md additions US-8 (Create Task), US-9 (List Tasks), US-10 (Get Task), US-11 (Update Task), US-12 (Delete Task), each with Given/When/Then acceptance criteria and INVEST check, traced to FR-18..FR-22. Updated personas.md's Persona-to-Story Mapping table and added a note explaining the no-new-persona decision."
+**Context**: User Stories stage (Generation), new feature increment: Tasks CRUD. Gate: awaiting user approval before Workflow Planning.
+
+## User Stories — Tasks CRUD — Approved
+**Timestamp**: 2026-08-18T03:15:00Z
+**User Response**: "continue"
+**Context**: User Stories stage (Tasks CRUD) approved; gate passed to Workflow Planning.
+
+## Workflow Planning — Tasks CRUD — Plan Created
+**Timestamp**: 2026-08-18T03:17:00Z
+**AI Response**: "Created execution-plan-tasks.md — Application Design, Functional Design, NFR Requirements, NFR Design, Code Generation, Build and Test all EXECUTE; Units Generation and Infrastructure Design SKIP (same rationale as prior increments). Risk: Low-Medium, first resource-owner-or-admin authorization pattern in this codebase."
+**Context**: Workflow Planning stage, new feature increment: Tasks CRUD. Gate: awaiting user approval before Application Design.
+
+## Workflow Planning — Tasks CRUD — Approved
+**Timestamp**: 2026-08-18T03:20:00Z
+**User Response**: "continue"
+**Context**: Workflow Planning stage (Tasks CRUD) approved; gate passed to Application Design.
+
+## Application Design — Tasks CRUD — Plan Created
+**Timestamp**: 2026-08-18T03:22:00Z
+**AI Response**: "Created application-design-plan-tasks.md with 2 questions: (1) package location (new app/tasks/ vs inside app/users/), (2) where the assignee-or-admin authorization check lives (inside TaskService vs a new router dependency) — the first resource-context-dependent authorization check in this codebase."
+**Context**: Application Design stage, new feature increment: Tasks CRUD. Gate: awaiting answers.
+
+## Application Design — Tasks CRUD — Answers Received & Artifacts Generated
+**Timestamp**: 2026-08-18T03:30:00Z
+**Answers**: Q1=A (new app/tasks/ package), Q2=A (assignee-or-admin check inside TaskService, not a router dependency)
+**AI Response**: "Generated components.md additions (#18 TaskRouter, #19 TaskService, #20 TaskRepository), component-methods.md, services.md (TaskService orchestration patterns for all 5 operations), component-dependency.md (dependency matrix, communication patterns, Update Task data-flow diagram), and application-design.md consolidated update."
+**Context**: Application Design stage, new feature increment: Tasks CRUD. Gate: awaiting user approval before Units Generation (SKIP) / Functional Design.
+
+## Application Design — Tasks CRUD — Approved
+**Timestamp**: 2026-08-18T03:35:00Z
+**User Response**: "proceed"
+**Context**: Application Design stage (Tasks CRUD) approved; Units Generation skipped (stays within auth-api unit); gate passed to Functional Design.
+
+## Functional Design — Tasks CRUD — Complete (no new questions needed)
+**Timestamp**: 2026-08-18T03:40:00Z
+**AI Response**: "Determined no new clarifying questions were needed — every open Functional Design decision was already resolved at Requirements Analysis and Application Design. Generated domain-entities.md addition (Task entity, TaskStatus enum), business-rules.md additions (BR-29..BR-35: field validation, assignee validation, unrestricted read, assignee-or-admin mutation authorization with not-found-before-authorization ordering, partial-update semantics, hard delete, deleted-assignee consequence), and business-logic-model.md additions (Workflows 11-15: Create/List/Get/Update/Delete Task)."
+**Context**: Functional Design stage (unit: auth-api, increment: Tasks CRUD), CONSTRUCTION phase. Gate: awaiting user approval before NFR Requirements.
+
+## Functional Design — Tasks CRUD — Approved
+**Timestamp**: 2026-08-18T03:45:00Z
+**User Response**: "continue"
+**Context**: Functional Design stage (Tasks CRUD) approved; gate passed to NFR Requirements.
+
+## NFR Requirements — Tasks CRUD — Plan Created
+**Timestamp**: 2026-08-18T03:47:00Z
+**AI Response**: "Created auth-api-nfr-requirements-plan-tasks.md with 2 questions: (1) whether to index assignee_id, (2) whether POST /tasks should be rate-limited like signup."
+**Context**: NFR Requirements stage (unit: auth-api, increment: Tasks CRUD), CONSTRUCTION phase. Gate: awaiting answers.
+
+## NFR Requirements — Tasks CRUD — Answers Received & Artifacts Generated
+**Timestamp**: 2026-08-18T03:55:00Z
+**Answers**: Q1=B (no index on assignee_id), Q2=A (no rate limiting on POST /tasks)
+**AI Response**: "Generated nfr-requirements.md additions (Security: deny-by-default + assignee-or-admin in TaskService, no rate limiting; Performance: no new index; Reliability: validation before write) and tech-stack-decisions.md additions (no new dependencies, decisions table)."
+**Context**: NFR Requirements stage (unit: auth-api, increment: Tasks CRUD), CONSTRUCTION phase. Gate: awaiting user approval before NFR Design.
+
+## NFR Requirements — Tasks CRUD — Approved
+**Timestamp**: 2026-08-18T04:00:00Z
+**User Response**: "continue"
+**Context**: NFR Requirements stage (Tasks CRUD) approved; gate passed to NFR Design.
+
+## NFR Design — Tasks CRUD — Complete (no new questions needed)
+**Timestamp**: 2026-08-18T04:02:00Z
+**AI Response**: "Determined no new question was needed — date-range re-validation for partial updates has only one workable design (service-layer, post-fetch merge; a pure Pydantic validator cannot see the existing record). Formalized this as a pattern in nfr-design-patterns.md and added a TaskExceptions logical component."
+**Context**: NFR Design stage (unit: auth-api, increment: Tasks CRUD), CONSTRUCTION phase. Generating artifacts next.
+
+## NFR Design — Tasks CRUD — Artifacts Generated
+**Timestamp**: 2026-08-18T04:08:00Z
+**AI Response**: "Generated nfr-design-patterns.md additions (service-layer-only validation for date-range/assignee checks since Pydantic can't validate partial-update or cross-table state; exception/HTTP-status mapping) and logical-components.md additions (Task Domain Exceptions, no-index decision). Correction made during drafting: initially assumed a new 'TaskExceptions'/'UserExceptions' pattern, but verified against app/auth/exceptions.py and exception_handlers.py that this codebase uses a single shared exception module for all domains (including app/users/) — corrected the design to add TaskNotFoundError/InvalidAssigneeError/InvalidDateRangeError to that existing module and reuse the existing ForbiddenError for the authorization failure, rather than inventing a new pattern."
+**Context**: NFR Design stage (unit: auth-api, increment: Tasks CRUD), CONSTRUCTION phase. Gate: awaiting user approval before Code Generation (Infrastructure Design skipped).
+
+## NFR Design — Tasks CRUD — Approved
+**Timestamp**: 2026-08-18T04:10:00Z
+**User Response**: "continue"
+**Context**: NFR Design stage (Tasks CRUD) approved; Infrastructure Design skipped (local-dev only); gate passed to Code Generation.
+
+## Code Generation — Tasks CRUD — Plan Created
+**Timestamp**: 2026-08-18T04:12:00Z
+**AI Response**: "Created auth-api-code-generation-plan-tasks.md (10 steps) and synced to Jira: Epic SCRUM-70 'Tasks CRUD', Tasks SCRUM-71..SCRUM-80."
+**Context**: Code Generation stage (unit: auth-api, increment: Tasks CRUD), CONSTRUCTION phase. Beginning implementation.
+
+## Code Generation — Tasks CRUD — Complete
+**Timestamp**: 2026-08-18T04:45:00Z
+**AI Response**: "Implemented all 10 steps (app/tasks/ package: models.py, repository.py, service.py, schemas.py, router.py; Alembic migration 1b1a7b4cbb16; extended app/auth/exceptions.py + exception_handlers.py with TaskNotFoundError/InvalidAssigneeError/InvalidDateRangeError, reused existing ForbiddenError; main.py wiring; 33 new tests across tests/tasks/). Full suite: 134/134 passing (100%) — fixed 2 pre-existing flaky ordering tests along the way (tests/tasks/test_task_repository.py's own new test, and tests/audit/test_login_audit_repository.py::test_list_recent_orders_most_recent_first from the Login Audit Logging increment), both caused by asserting 'most-recent-first' ordering after creating rows in a tight loop with wall-clock timestamps that could tie under load — fixed by constructing rows with explicit distinct timestamps instead. Jira Epic SCRUM-70 and Tasks SCRUM-71..80 transitioned to Done. Created tasks-summary.md."
+
+## Code Generation — Tasks CRUD — Approved
+**Timestamp**: 2026-08-19T09:00:00Z
+**User Response**: "continuer" (typo for "continue")
+**Context**: Code Generation stage (Tasks CRUD) approved; gate passed to Build and Test.
+
+## Build and Test — Tasks CRUD — Complete
+**Timestamp**: 2026-08-19T09:20:00Z
+**AI Response**: "Appended Tasks CRUD sections to build-instructions.md (new migration 1b1a7b4cbb16, no new deps/env vars), unit-test-instructions.md (18 unit tests), integration-test-instructions.md (4 scenarios / 15 integration tests covering happy path, validation, authorization matrix, unauthenticated access), and build-and-test-summary.md (full summary). Re-ran the full suite to confirm: 134/134 passing (100%), no known failures — clears PRGATE-01's 80% threshold with no exceptions needed. Scoped to this increment only, same precedent as Birthday Wish Email and Login Audit Logging (whole auth-api unit still not Operations-ready pending separately in-progress SCRUM-16..44 work)."
+**Context**: Build and Test stage (unit: auth-api, increment: Tasks CRUD), CONSTRUCTION phase. Gate: awaiting user decision (Request Changes / Done). PR creation not yet requested for this increment.
+
+## Build and Test — Tasks CRUD — Approved (Increment Complete)
+**Timestamp**: 2026-08-19T09:25:00Z
+**User Response**: "done"
+**Context**: Build and Test stage (Tasks CRUD) approved. All Construction stages for this increment (Functional Design → NFR Requirements → NFR Design → Code Generation → Build and Test) are now complete. Increment is code-complete and tested but not yet committed to git or PR'd — awaiting explicit user request for either.
+**Context**: Code Generation stage (unit: auth-api, increment: Tasks CRUD), CONSTRUCTION phase. Gate: awaiting user approval before Build and Test.

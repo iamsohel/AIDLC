@@ -183,3 +183,55 @@ See `component-dependency.md` for the full matrix and data-flow diagram. Key poi
 - Exact `LoginAuditLog` column types/constraints, indexes, and the Alembic migration
 - Exact structured-log field names/shape for audit log lines
 - Exact pagination response shape for `GET /admin/audit/logins` (matching or diverging from `GET /admin/users`'s `UserListResponse` convention)
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-18)
+
+### Design Decisions (from application-design-plan-tasks.md)
+| # | Decision | Choice |
+|---|---|---|
+| 1 | Package location | New `app/tasks/` package (matches the established single-package-per-domain convention) |
+| 2 | Assignee-or-admin check placement | Inside `TaskService.update`/`delete` (fetch-then-check), not a router-level dependency |
+
+### Directory Structure Additions
+```
+app/
+└── tasks/
+    ├── __init__.py
+    ├── models.py       # Task SQLModel, TaskStatus enum
+    ├── repository.py     # TaskRepository
+    ├── service.py           # TaskService
+    ├── schemas.py              # TaskCreateRequest, TaskUpdateRequest, TaskView, TaskListResponse
+    └── router.py                  # POST/GET/GET{id}/PATCH/DELETE /tasks
+```
+`app/main.py` gains one more `include_router` call.
+
+### Components Summary (additions)
+See `components.md` for full detail. 3 new components, no existing components modified:
+18. **TaskRouter** — 5 CRUD endpoints under `/tasks` (new)
+19. **TaskService** — sole orchestrator, owns the assignee-or-admin authorization check (new)
+20. **TaskRepository** — data access for `Task` (new)
+
+### Services Summary (additions)
+See `services.md` for full detail. One new orchestrator (`TaskService`) — this project's third orchestrator overall (alongside `AuthService`/`AuditLogService`, plus `BirthdayEmailJob` for the scheduler-triggered path). Unlike every prior authorization check in this codebase (pure identity/role, no resource context), `TaskService`'s assignee-or-admin check is the first to depend on a specific fetched resource.
+
+### Component Dependencies Summary (additions)
+See `component-dependency.md` for the full matrix and data-flow diagram. Key points:
+- Second cross-package dependency in the codebase: `app.tasks` (`TaskService`) → `app.users`/`app.auth` (`UserRepository`, read-only, for assignee validation) — following the precedent set by `app.auth` → `app.audit`
+- No new network/service boundaries — same in-process monolith as every other component
+
+### Traceability to Requirements (additions)
+| Component/Service Flow | Functional/Non-Functional Requirement(s) |
+|---|---|
+| TaskService.create | FR-18, FR-19, FR-22 |
+| TaskService.list / TaskService.get | FR-20 |
+| TaskService.update / TaskService.delete | FR-18, FR-21, FR-22 |
+| TaskRepository | FR-18, FR-21 |
+| Deny-by-default on all `/tasks` routes | NFR-12 |
+| Enforced FK on `assignee_id` | NFR-13 |
+
+### Deferred to Functional Design (Construction Phase) — additions
+- Exact `Task` column types/constraints, indexes, and the Alembic migration
+- Exact validation error shapes/messages for the FK and date-range checks
+- Exact pagination response shape for `GET /tasks` (matching the `UserListResponse`/`LoginAuditLogListResponse` convention)
