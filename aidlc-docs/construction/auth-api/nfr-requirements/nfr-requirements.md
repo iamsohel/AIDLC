@@ -105,3 +105,34 @@ N/A — inherits the project-wide decision; the audit subsystem is explicitly de
 
 ### Usability
 N/A — no UI; the only user-visible surface is the admin-only JSON response shape of `GET /admin/audit/logins`
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-18)
+
+### Security
+- All `/tasks` endpoints require authentication (`get_current_user`, deny-by-default, SECURITY-08, NFR-12) — no anonymous access
+- `PATCH`/`DELETE /tasks/{task_id}` additionally enforce the assignee-or-admin rule (BR-32) inside `TaskService`, not at the router level
+- No rate limiting on `POST /tasks` (Q2=A) — task creation requires authentication, unlike anonymous `/auth/signup`, so BR-16's bot-abuse rationale doesn't apply here
+- `assignee_id` is a real, database-enforced foreign key to `User.id` (NFR-13) — not just an application-level check
+
+### Performance
+- No formal throughput/latency target (inherits the project-wide N/A local-dev/demo scope)
+- No index on `assignee_id` (Q1=B) — a full-table scan is acceptable at this project's scale; revisit if the project's deployment scope ever changes or FR-20's filtering scope is later expanded
+
+### Scalability
+N/A — inherits the project-wide decision (single local process, no horizontal scaling)
+
+### Availability
+N/A — inherits the project-wide decision; no new startup dependency is introduced
+
+### Reliability
+- `create`/`update`'s assignee/date validation happens before any DB write — an invalid request never leaves partial state
+- No cross-row transactional concern exists for this feature (each operation touches at most one `Task` row plus a read-only `User` lookup)
+
+### Maintainability
+- No new third-party dependency — `TaskRepository`/`TaskService`/`TaskRouter` reuse the existing async SQLAlchemy session pattern, `get_current_user` dependency, and Pydantic validation conventions
+- Test coverage: unit tests for `TaskService` (assignee/date validation, assignee-or-admin authorization matrix), integration tests for all 5 endpoints (happy path + each documented failure mode per `business-logic-model.md` Workflows 11-15)
+
+### Usability
+N/A — no UI; the only user-visible surface is the JSON request/response shapes of the 5 `/tasks` endpoints

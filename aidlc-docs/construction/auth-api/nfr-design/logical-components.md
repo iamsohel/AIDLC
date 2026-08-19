@@ -90,3 +90,20 @@ Per Q2=B, no index is added on `date_of_birth` — the birthday-matching query r
 - No new index on `LoginAuditLog` beyond the primary key (NFR Requirements Q3=B)
 - No fire-and-forget/background-task execution for the audit write (NFR Design Q1=A chose awaited-inline instead)
 - No retry loop/backoff beyond the single retry attempt in item 11 (Resiliency Baseline disabled project-wide)
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-18)
+
+## 14. Task Domain Exceptions (extends existing module, no new component)
+**Purpose**: `TaskNotFoundError`, `InvalidAssigneeError`, `InvalidDateRangeError` — new exception classes added to the existing shared `app/auth/exceptions.py` module (all deriving from `AuthError`), following this codebase's established single-exception-module convention rather than introducing a new per-package module. The existing `ForbiddenError` is reused as-is for the assignee-or-admin authorization failure — no new type needed.
+**Configuration**: Registered in the existing `_STATUS_BY_EXCEPTION`/`_GENERIC_MESSAGE_BY_EXCEPTION` dicts in `app/auth/exception_handlers.py`: `TaskNotFoundError` → 404, `InvalidAssigneeError`/`InvalidDateRangeError` → 422. `ForbiddenError` → 403 mapping already exists.
+**Location**: `app/auth/exceptions.py`, `app/auth/exception_handlers.py`
+
+## 15. Task Database Index Decision (no new index)
+Per NFR Requirements Q1=B, no index is added on `assignee_id` beyond the foreign-key constraint itself (Postgres does not auto-index the referencing side of a FK) — a full scan of the `task` table for assignee-based lookups is acceptable at this project's local-dev/demo scale.
+
+## Explicitly Not Introduced (increment-specific)
+- No index on `assignee_id` (NFR Requirements Q1=B)
+- No rate limiting on any `/tasks` endpoint (NFR Requirements Q2=A)
+- No new exception-handling mechanism — reuses the existing `AuthError`/`handle_auth_exception` machinery

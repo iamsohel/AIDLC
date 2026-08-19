@@ -45,3 +45,16 @@ class UserAlreadyDeactivatedError(AuthError):
     """Raised when an admin write operation (update/deactivate) targets a user
     id that exists but is already deactivated. Distinct from UserNotFoundError
     (404): the id is real, the state just doesn't allow this action."""
+
+
+class TaskNotFoundError(AuthError):
+    """Raised when a task operation targets a task id that does not exist."""
+
+
+class InvalidAssigneeError(AuthError):
+    """Raised when a task's assignee_id does not reference an existing,
+    non-deleted user (BR-30)."""
+
+
+class InvalidDateRangeError(AuthError):
+    """Raised when a task's end_date is earlier than its start_date (BR-29)."""

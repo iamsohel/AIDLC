@@ -163,3 +163,39 @@
 |---|---|---|
 | `signin` *(modified)* | `async def signin(email: str, password: str, ip_address: str) -> tuple[str, str]` | Gains `ip_address` (router extracts it via the same `get_remote_address` already used for rate limiting); calls `AuditLogService.record` on both the success and generic-failure paths |
 | `logout` *(modified)* | `async def logout(user: User, refresh_token: str, ip_address: str) -> None` | Gains `ip_address`; calls `AuditLogService.record` with `LOGOUT` after revoking the refresh token |
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-18)
+
+## TaskRouter
+| Method (route) | Signature | Purpose |
+|---|---|---|
+| `create_task` | `POST /tasks(payload: TaskCreateRequest, user: User = Depends(get_current_user)) -> TaskView` | Create a task |
+| `list_tasks` | `GET /tasks(limit: int, offset: int, user: User = Depends(get_current_user)) -> TaskListResponse` | Paginated task listing, no filters |
+| `get_task` | `GET /tasks/{task_id}(user: User = Depends(get_current_user)) -> TaskView` | Retrieve a single task |
+| `update_task` | `PATCH /tasks/{task_id}(payload: TaskUpdateRequest, user: User = Depends(get_current_user)) -> TaskView` | Update a task (assignee-or-admin only, enforced in `TaskService`) |
+| `delete_task` | `DELETE /tasks/{task_id}(user: User = Depends(get_current_user)) -> DeletionAck` | Hard-delete a task (assignee-or-admin only, enforced in `TaskService`) |
+
+---
+
+## TaskService
+| Method | Signature | Purpose |
+|---|---|---|
+| `create` | `async def create(name: str, description: str \| None, status: TaskStatus, start_date: date, end_date: date, assignee_id: UUID) -> Task` | Validate assignee + date range (FR-18, FR-22), persist — no `current_user` param since `create` has no authorization check (any authenticated caller may create, per BR-31) |
+| `list` | `async def list(limit: int, offset: int) -> tuple[list[Task], int]` | Paginated, unrestricted read (FR-20) |
+| `get` | `async def get(task_id: UUID) -> Task` | Single-task unrestricted read; raises not-found (FR-20) |
+| `update` | `async def update(task_id: UUID, current_user: User, **fields) -> Task` | Fetch, enforce assignee-or-admin (FR-21), re-validate changed fields, persist |
+| `delete` | `async def delete(task_id: UUID, current_user: User) -> None` | Fetch, enforce assignee-or-admin (FR-21), hard-delete |
+
+---
+
+## TaskRepository
+| Method | Signature | Purpose |
+|---|---|---|
+| `create` | `async def create(name: str, description: str \| None, status: TaskStatus, start_date: date, end_date: date, assignee_id: UUID) -> Task` | Insert new task row |
+| `get_by_id` | `async def get_by_id(task_id: UUID) -> Task \| None` | Lookup for get/update/delete |
+| `list_paginated` | `async def list_paginated(limit: int, offset: int) -> list[Task]` | Ordered listing (most-recently-created-first, same convention as other listings) |
+| `count` | `async def count() -> int` | Total row count, for pagination metadata |
+| `update` | `async def update(task_id: UUID, **fields) -> None` | Partial update of any provided field |
+| `delete` | `async def delete(task_id: UUID) -> None` | Hard delete (FR-21) |

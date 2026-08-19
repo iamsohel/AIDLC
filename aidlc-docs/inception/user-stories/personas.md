@@ -24,4 +24,6 @@
 
 | Persona | Stories |
 |---|---|
-| Account Holder | US-1 (Signup), US-2 (Signin), US-3 (Token Refresh), US-4 (Forgot Password), US-5 (Reset Password), US-6 (Get Current User), US-7 (Logout) |
+| Account Holder | US-1 (Signup), US-2 (Signin), US-3 (Token Refresh), US-4 (Forgot Password), US-5 (Reset Password), US-6 (Get Current User), US-7 (Logout), US-8 (Create Task), US-9 (List Tasks), US-10 (Get Task), US-11 (Update Task), US-12 (Delete Task) |
+
+**Note (Tasks CRUD increment, 2026-08-18)**: Per explicit decision, no new persona was introduced for the task-assignee or administrator roles — every Account Holder can act as a task creator/reader, and the elevated update/delete rights an assignee or admin holds over a specific task (FR-21) are captured entirely within each story's acceptance criteria (US-11, US-12), not as separate personas.

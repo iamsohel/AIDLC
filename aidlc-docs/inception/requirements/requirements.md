@@ -219,6 +219,55 @@ This increment adds a `LoginAuditLog` table and `GET /admin/audit/logins` endpoi
 
 ---
 
+## Feature Increment: Tasks CRUD (added 2026-08-18)
+
+### Intent Analysis Summary
+
+- **User Request**: "add tasks crud application. only task name, description, status, start and end date. assignee. which is linked to user table."
+- **Request Type**: New Feature (brownfield addition to the existing auth-api project) — first non-auth, non-audit domain entity in this codebase
+- **Scope Estimate**: Multiple components — new data model, new CRUD endpoint set, FK relationship to the existing `User` table
+- **Complexity Estimate**: Moderate — standard CRUD plus a non-owner authorization rule (assignee-or-admin for mutation) and cross-entity FK validation
+- **Requirements Depth**: Standard
+
+### Functional Requirements
+
+#### FR-18: Task Data Model
+- Fields: `id`, `name` (required), `description` (optional), `status` (required, one of `TODO`/`IN_PROGRESS`/`DONE`/`CANCELLED`), `start_date` (required), `end_date` (required, must be on or after `start_date`), `assignee_id` (required, foreign key to `User.id`)
+- `assignee_id` must reference an existing, non-deleted user — validated at creation and on any update that changes it, rejected with a validation error otherwise
+
+#### FR-19: Task Creation
+- Endpoint: `POST /tasks`
+- Any authenticated user may create a task (no admin requirement)
+- All fields required per FR-18 except `description`
+
+#### FR-20: Task Listing and Retrieval
+- Endpoints: `GET /tasks` (paginated list, `limit`/`offset`, same convention as `GET /admin/users`), `GET /tasks/{task_id}` (single task)
+- Any authenticated user may read any task — no per-task read restriction
+- No filtering in this scope (plain pagination only)
+
+#### FR-21: Task Update and Deletion
+- Endpoints: `PATCH /tasks/{task_id}`, `DELETE /tasks/{task_id}`
+- Only the task's current assignee or an admin may update or delete a task; any other authenticated user attempting to do so receives an authorization error
+- `DELETE` is a hard delete — the row is permanently removed, no soft-delete/`deleted_at` field on `Task`
+
+#### FR-22: Date Validation
+- `start_date` and `end_date` are both required on creation; `end_date` must not be earlier than `start_date` — enforced on creation and on any update that changes either date
+
+### Non-Functional Requirements
+
+#### NFR-12: Authorization
+- All `/tasks` endpoints require authentication (deny-by-default, SECURITY-08) — no anonymous access
+- Mutation endpoints (`PATCH`/`DELETE`) additionally enforce the assignee-or-admin rule (FR-21); read/create endpoints require only authentication, no additional per-task check
+
+#### NFR-13: Data Integrity
+- `assignee_id` is a real, enforced foreign key to `User.id` (not just an application-level check) — the database rejects an orphaned reference even if application validation were somehow bypassed
+
+### Summary (Feature Increment)
+
+This increment adds a `Task` table (name, description, status, start_date, end_date, assignee_id → User) and a standard CRUD endpoint set (`POST`/`GET`/`GET {id}`/`PATCH`/`DELETE` under `/tasks`) — any authenticated user can create and read tasks, but only the assignee or an admin can update or delete one, with hard deletion and no filtering in this initial scope.
+
+---
+
 ## Summary
 
 This is a self-contained FastAPI authentication service (signup, signin, token refresh, logout, forgot-password, reset-password) backed by PostgreSQL, using bcrypt password hashing and JWT access/refresh tokens. It runs locally via uvicorn with no containerization. The Security Baseline extension is fully enforced given this is a credentials-handling system; Property-Based Testing is partially enforced for round-trip/invariant-heavy logic (hashing, JWT); the Resiliency Baseline was declined as out of scope for a local-dev project.
@@ -226,3 +275,5 @@ This is a self-contained FastAPI authentication service (signup, signin, token r
 **Feature Increment (2026-08-17)**: A daily Birthday Wish Email job was added — see "Feature Increment: Birthday Wish Email" above for FR-10..FR-14 and NFR-6..NFR-9.
 
 **Feature Increment (2026-08-17)**: Login Audit Logging was added — see "Feature Increment: Login Audit Logging" above for FR-15..FR-17 and NFR-10..NFR-11.
+
+**Feature Increment (2026-08-18)**: Tasks CRUD was added — see "Feature Increment: Tasks CRUD" above for FR-18..FR-22 and NFR-12..NFR-13.

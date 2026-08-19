@@ -11,6 +11,7 @@ from alembic import context
 
 from app.audit import models as audit_models  # noqa: F401  (registers LoginAuditLog with SQLModel.metadata)
 from app.auth import models  # noqa: F401  (registers User/PasswordResetToken/RefreshToken with SQLModel.metadata)
+from app.tasks import models as tasks_models  # noqa: F401  (registers Task with SQLModel.metadata)
 from app.config import get_settings
 
 # this is the Alembic Config object, which provides

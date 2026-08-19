@@ -141,3 +141,37 @@ A user matching BR-18 is excluded from the send if either:
 ## BR-28: Dual Recording (traces to FR-17)
 - Every audit event writes a `LoginAuditLog` DB row AND emits one structured log line (JSON, request-ID correlated, same logger/format as the rest of the app) in the same call — the DB row is the source of truth for FR-16; the log line is for real-time visibility
 - Neither a plaintext password, token, nor reset-code value is ever included in the DB row or its corresponding log line (SECURITY-03, NFR-11)
+
+---
+
+## Feature Increment: Tasks CRUD (added 2026-08-18)
+
+## BR-29: Task Field Validation (traces to FR-18, FR-22)
+- `name` must be non-empty (after trimming) and no longer than 200 characters
+- `status` must be one of `TODO`, `IN_PROGRESS`, `DONE`, `CANCELLED` — any other value is a validation error
+- `start_date` and `end_date` are both required on creation; `end_date` must not be earlier than `start_date` — violating either bound is a validation error, no task is created
+
+## BR-30: Assignee Validation (traces to FR-18)
+- `assignee_id` must reference an existing `User` row with `deleted_at IS NULL` at the moment of the write
+- Checked on every `create`, and on every `update` that changes `assignee_id` — an update that does not touch `assignee_id` does not re-validate the existing (possibly since-deleted) assignee (see BR-35)
+- Violating this is a validation error; no task is created/updated
+
+## BR-31: Unrestricted Read Access (traces to FR-20)
+- Any authenticated user may list all tasks or retrieve any single task by id — there is no per-task ownership or assignee restriction on reads
+- A request for a non-existent task id returns a not-found error regardless of caller identity
+
+## BR-32: Mutation Authorization — Assignee or Admin (traces to FR-21)
+- `PATCH`/`DELETE` on a task is permitted only if `current_user.id == task.assignee_id` OR `current_user.is_admin`; any other authenticated caller receives an authorization error and no change is applied
+- The not-found check runs first: a request for a non-existent task id returns not-found regardless of caller identity, never an authorization error — consistent with BR-31, since task existence is already public information via unrestricted read (no enumeration concern to protect)
+
+## BR-33: Partial Update Semantics (traces to FR-21)
+- `PATCH` updates only the fields present in the request body; omitted fields are left unchanged (same convention as the existing `UserUpdateRequest` pattern)
+- BR-29's date-range check re-runs only when `start_date` and/or `end_date` is present in the request, evaluated against the resulting (possibly mixed old/new) pair
+- BR-30's assignee validation re-runs only when `assignee_id` is present in the request
+
+## BR-34: Hard Delete (traces to FR-21)
+- `DELETE /tasks/{task_id}` permanently removes the row — there is no `deleted_at`/soft-delete field on `Task` (unlike `User`), and no recovery path once deleted
+
+## BR-35: Deleted-Assignee Tasks Are Not Auto-Modified (traces to FR-18, consequence of existing user-deactivation behavior)
+- If a task's assignee is later soft-deleted (via the existing self-service or admin deactivation flow), the task row itself is not automatically reassigned, flagged, or altered — it continues to list/read normally (BR-31) with its now-stale `assignee_id`
+- The deleted user can no longer authenticate at all (existing `deleted_at` check in `get_current_user`), so they cannot exercise assignee mutation rights (BR-32) going forward — only an admin can update/delete such a task, including reassigning it to a new (non-deleted) assignee

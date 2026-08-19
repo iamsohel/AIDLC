@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.audit.models import LoginAuditEventType
+from app.audit.models import LoginAuditEventType, LoginAuditLog
 from app.audit.repository import LoginAuditLogRepository
 
 
@@ -31,13 +33,22 @@ async def test_create_allows_null_user_id(db_session: AsyncSession) -> None:
 
 @pytest.mark.asyncio
 async def test_list_recent_orders_most_recent_first(db_session: AsyncSession) -> None:
-    """BR-27."""
-    repo = LoginAuditLogRepository(db_session)
-    await repo.create(LoginAuditEventType.SIGNIN_SUCCESS, "order-1@example.com", None, "127.0.0.1")
-    await repo.create(LoginAuditEventType.SIGNIN_SUCCESS, "order-2@example.com", None, "127.0.0.1")
-    await repo.create(LoginAuditEventType.SIGNIN_SUCCESS, "order-3@example.com", None, "127.0.0.1")
+    """BR-27. Explicit, distinct occurred_at values (rather than relying on
+    wall-clock timing across a tight loop of repo.create() calls) so the
+    ordering assertion is deterministic regardless of clock resolution."""
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    for i in range(3):
+        row = LoginAuditLog(
+            event_type=LoginAuditEventType.SIGNIN_SUCCESS,
+            email=f"order-{i + 1}@example.com",
+            user_id=None,
+            ip_address="127.0.0.1",
+            occurred_at=base + timedelta(minutes=i),
+        )
+        db_session.add(row)
     await db_session.commit()
 
+    repo = LoginAuditLogRepository(db_session)
     rows = await repo.list_recent(limit=10, offset=0)
     emails = [row.email for row in rows if row.email.startswith("order-")]
     assert emails == ["order-3@example.com", "order-2@example.com", "order-1@example.com"]
